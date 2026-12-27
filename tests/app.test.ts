@@ -540,4 +540,65 @@ describe("the page", () => {
       expectCurrentView(await open(target), view);
     });
   });
+
+  describe("#8: the number of books", () => {
+    /** The text of the number of books, or undefined when the page shows none. */
+    function count(html: string): string | undefined {
+      return /<p class="count">(.*?)<\/p>/.exec(html)?.[1];
+    }
+
+    function addThreeBooksOneRead(): void {
+      books.add("Emma", "Jane Austen");
+      books.add("Dracula", "Bram Stoker");
+      books.add("Ulysses", "James Joyce");
+      markAsRead("Dracula");
+    }
+
+    it.each([
+      ["/", "3 books"],
+      ["/?show=unread", "2 unread books"],
+    ])("counts the books listed at %s", async (path, text) => {
+      addThreeBooksOneRead();
+
+      expect(count(await open(path))).toBe(text);
+    });
+
+    it.each([
+      ["/", "1 book"],
+      ["/?show=unread", "1 unread book"],
+    ])("uses the singular for one book at %s", async (path, text) => {
+      books.add("Emma", "Jane Austen");
+
+      expect(count(await open(path))).toBe(text);
+    });
+
+    it("counts again after a book is added or marked as read", async () => {
+      addThreeBooksOneRead();
+
+      await addFrom(await open("/?show=unread"), { title: "Persuasion", author: "Jane Austen" });
+      expect(count(await open("/?show=unread"))).toBe("3 unread books");
+
+      await click(await open("/?show=unread"), "Emma", "Mark as read").expect(303);
+      expect(count(await open("/?show=unread"))).toBe("2 unread books");
+      expect(count(await open("/"))).toBe("4 books");
+    });
+
+    it("keeps the number when the input is refused", async () => {
+      addThreeBooksOneRead();
+
+      const response = await addFrom(await open("/?show=unread"), { title: "Emma" }).expect(400);
+
+      expect(count(response.text)).toBe("2 unread books");
+    });
+
+    it("shows no number when there is nothing to list", async () => {
+      expect(count(await open("/"))).toBeUndefined();
+      expect(count(await open("/?show=unread"))).toBeUndefined();
+
+      books.add("Emma", "Jane Austen");
+      markAsRead("Emma");
+
+      expect(count(await open("/?show=unread"))).toBeUndefined();
+    });
+  });
 });
