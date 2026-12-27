@@ -24,5 +24,5 @@
     "env": { "DATABASE_FILE": "{dataDir}/verify.db" },
     "ports": "5301-5399"
   },
-  "github": { "ciCheck": "build-and-test", "reviewCheck": "claude-review" }
+  "github": { "rulesetId": 30620725, "ciCheck": "build-and-test", "reviewCheck": "claude-review" }
 }
