@@ -18,14 +18,16 @@ the page again from the address bar.
 
 - After a failed add, opening the address in the address bar again shows the reading list, not an error.
 - The page then starts afresh: no message about a missing title or author, and nothing filled in from the failed try.
-- This works the same whether the title, the author or both were missing, and whichever view the user was in.
+- The user stays in the view they were in: after a failed add in "Unread books", opening the address again shows only the
+  unread books; after one in "All books", it shows all books.
+- This works the same whether the title, the author or both were missing.
 - Opening the page again this way adds no book and changes none.
 - As today: right after a failed add, the page says what is missing, keeps what was typed and stays in the same view.
 - As today: adding a complete book works the same way.
 
 ## Out of scope
 
-- Staying in "Unread books" when the page is opened again: it shows all books, as when the app is opened.
+- Remembering the view in any other case: opening the app itself still always shows all books.
 - The browser's own reload (F5) after a failed add: the browser offers to send the form again, and the same message
   appears.
 - The "Book not found." page after marking a book that doesn't exist: opening its address again still gives an error.
