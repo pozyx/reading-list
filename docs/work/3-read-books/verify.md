@@ -44,24 +44,24 @@ on `main` (`876e252`, port 5302), with "Emma" and then "Dracula" added there. St
 **Control:** none needed for a new feature; the tests were red before the code (`c1144b7`). The version on `main` was
 seen to have no links, no read mark and no buttons in the list.
 
-| #   | Step                                                                                | Expected (AC)                                                                                | Result |
-| --- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ |
-| 1   | Start the new version with the old version's database and open it                   | "Dracula", then "Emma", with authors, both unread; "All books" is current (AC3, AC10)        | Pass   |
-| 2   | Click "Mark as read" at "Emma"                                                      | Same view; only "Emma" has "Read" and "Mark as unread" (AC1, AC3)                            | Pass   |
-| 3   | Reload the page                                                                     | Still read, no question to send again; the reload was a plain GET (AC16)                     | Pass   |
-| 4   | Click "Mark as unread" at "Emma"                                                    | "Read" is gone, the button says "Mark as read" (AC2)                                         | Pass   |
-| 5   | Click "Unread books", then "Mark as read" at "Emma"                                 | Still "Unread books", only "Dracula" left (AC6)                                              | Pass   |
-| 6   | In a second tab that still shows the old page, click "Mark as read" at "Emma"       | No error, "Emma" is read (AC13)                                                              | Pass   |
-| 7   | In "Unread books", type the title "Ulysses" and press Enter                         | "Please enter an author.", "Ulysses" kept, "Dracula" listed, "Emma" not (AC12)               | Pass   |
-| 8   | Type the author and press Enter                                                     | "Unread books" with "Ulysses" on top, empty form (AC11)                                      | Pass   |
-| 9   | Mark "Dracula" as read; reach the button at "Ulysses" with Tab only and press Enter | The focus is visible; "No unread books.", not "No books yet" (AC7, last unread book)         | Pass   |
-| 10  | Send requests (curl) that mark the books `999` and `abc`                            | Status 404, "Book not found." (AC15)                                                         | Pass   |
-| 11  | Open "Unread books" with an empty database                                          | "No books yet. Add the first one." and both links (AC8)                                      | Pass   |
-| 12  | With two unread books "Emma" by Jane Austen, mark the upper one                     | Only the upper one has "Read" (AC14)                                                         | Pass   |
-| 13  | Mark the book `<b>Emma</b>` as read                                                 | The title is shown as that text, with "Read" (AC17)                                          | Pass   |
-| 14  | Click "Unread books" with two unread and four read books                            | Only the two unread ones, newest first, "Unread books" is current (AC4)                      | Pass   |
-| 15  | Stop and start the app, then click "All books"                                      | All six books in order; the same four are read, two unread (AC5, AC9)                        | Pass   |
-| 16  | Look at the page at 1000px and 390px wide, with a very long title                   | The current view is clear, the title wraps, the buttons stay in place, no sideways scrolling | Pass   |
+| #   | Step                                                                                                    | Expected (AC)                                                                                | Result |
+| --- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ |
+| 1   | Start the new version with the old version's database and open it                                       | "Dracula", then "Emma", with authors, both unread; "All books" is current (AC3, AC10)        | Pass   |
+| 2   | Click "Mark as read" at "Emma"                                                                          | Same view; only "Emma" has "Read" and "Mark as unread" (AC1, AC3)                            | Pass   |
+| 3   | Reload the page                                                                                         | Still read, no question to send again; the reload was a plain GET (AC16)                     | Pass   |
+| 4   | Click "Mark as unread" at "Emma"                                                                        | "Read" is gone, the button says "Mark as read" (AC2)                                         | Pass   |
+| 5   | Click "Unread books", then "Mark as read" at "Emma"                                                     | Still "Unread books", only "Dracula" left (AC6)                                              | Pass   |
+| 6   | In a second tab that still shows the old page, click "Mark as read" at "Emma"                           | No error, "Emma" is read (AC13)                                                              | Pass   |
+| 7   | In "Unread books", type the title "Ulysses" and press Enter                                             | "Please enter an author.", "Ulysses" kept, "Dracula" listed, "Emma" not (AC12)               | Pass   |
+| 8   | Type the author and press Enter                                                                         | "Unread books" with "Ulysses" on top, empty form (AC11)                                      | Pass   |
+| 9   | Mark "Dracula" as read; reach the button at "Ulysses" with Tab only and press Enter                     | The focus is visible; "No unread books.", not "No books yet" (AC7, last unread book)         | Pass   |
+| 10  | Send requests (curl) that mark the books `999` and `abc`                                                | Status 404, "Book not found." (AC15)                                                         | Pass   |
+| 11  | Open "Unread books" with an empty database                                                              | "No books yet. Add the first one." and both links (AC8)                                      | Pass   |
+| 12  | Add a second "Emma" by Jane Austen, mark the older one as unread again, then mark the upper one as read | Only the upper one has "Read" (AC14)                                                         | Pass   |
+| 13  | Mark the book `<b>Emma</b>` as read                                                                     | The title is shown as that text, with "Read" (AC17)                                          | Pass   |
+| 14  | Click "Unread books" with two unread and four read books                                                | Only the two unread ones, newest first, "Unread books" is current (AC4)                      | Pass   |
+| 15  | Stop and start the app, then click "All books"                                                          | All six books in order; the same four are read, two unread (AC5, AC9)                        | Pass   |
+| 16  | Look at the page at 1000px and 390px wide, with a very long title                                       | The current view is clear, the title wraps, the buttons stay in place, no sideways scrolling | Pass   |
 
 ## Findings
 
