@@ -2,6 +2,7 @@
 
 PR: [#4](https://github.com/pozyx/reading-list/pull/4)
 Reviewed: `28d50c5`
+Approved for merge by Martin on 2026-12-27 (in chat)
 
 ## Findings
 
