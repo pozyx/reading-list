@@ -15,22 +15,40 @@ accounts or a login.
 
 ## The list
 
-- **Order:** the book added last is on top.
-- **What a book shows:** its title and author. The time it was added is stored, but not shown.
-- **Empty list:** the page says "No books yet. Add the first one."
-- **No changes after adding:** a book can't be edited or removed.
+Shaped by [#3](work/3-read-books/spec.md).
+
+- **Two views:** "All books" shows every book, "Unread books" only those not marked as read. Links between the form and
+  the list switch between them, and the page shows which one is current. The app opens with "All books".
+- **Order:** the book added last is on top, in both views.
+- **What a book shows:** its title and author, the word "Read" if it's marked as read, and a button to change that. The
+  time it was added is stored, but not shown.
+- **Nothing to show:** without any books, both views say "No books yet. Add the first one." When all books are read,
+  "Unread books" says "No unread books."
+- **No editing or removing:** after adding, only the read mark of a book can be changed.
+
+## Read and unread
+
+Shaped by [#3](work/3-read-books/spec.md).
+
+- **Marking:** "Mark as read" and "Mark as unread" change one book, without a question to confirm it. The user stays in
+  the view they were in, so a book marked as read in "Unread books" disappears from there.
+- **New books** are unread.
+- **Marking again:** marking a book as read that is already read changes nothing and is no error. The same goes for unread.
+- **A book that doesn't exist:** the answer is "Book not found." (status 404).
+- **Not recorded:** when a book was read.
 
 ## Adding a book
 
 - **Fields:** title and author, both required. Spaces around them are removed.
-- **After adding:** the page loads again with the new book on top and an empty form.
+- **After adding:** the page loads again in the same view, with the new book on top and an empty form.
 - **Missing title:** "Please enter a title." This also counts when the title is only spaces.
 - **Missing author:** "Please enter an author." When both are missing, only the message about the title appears.
-- **After an error:** nothing is saved, and the form keeps what was typed.
+- **After an error:** nothing is saved, the form keeps what was typed, and the view stays the same.
 - **Duplicates:** the same book can be added more than once.
 - **HTML in a title or author:** shown as plain text.
 
 ## Data
 
 - **Storage:** books are kept in one database file and are still there after a restart.
-- **Updates:** at its start, the app brings an older database up to date by itself.
+- **Updates:** at its start, the app brings an older database up to date by itself. Books from before the read mark existed
+  are unread.
