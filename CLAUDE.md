@@ -35,3 +35,4 @@ Additions to the sdlc plugin (0.13.0). Each one can go once the plugin says the 
 
 - Open a PR in separate commands: push the branch, write the PR's text to a file, then run `gh pr create … --body-file <file>` on its own. The review gate refuses it when it is combined with anything else.
 - `/sdlc:review-work`, step 6: commit the finished `review.md`, but don't push it, and go straight to the merge approval (step 7), with a link to the local file. It is pushed together with the approval line, and the checks on that push must pass before the merge. A fix that has to be pushed takes it along earlier.
+- Ask about Auto-fix only when a PR will stay open or others review it. Otherwise leave it off without asking.
