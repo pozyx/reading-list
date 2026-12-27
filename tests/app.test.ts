@@ -4,12 +4,90 @@ import { createApp } from "../src/app.js";
 import { BookService } from "../src/books.js";
 import { openDatabase } from "../src/database.js";
 
+const readMark = '<span class="read">Read</span>';
+const noBooks = "No books yet. Add the first one.";
+const noUnreadBooks = "No unread books.";
+
+/** The list items of the books, from top to bottom. */
+function items(html: string): string[] {
+  const all: string[] = html.match(/<li\b[^>]*>[\s\S]*?<\/li>/g) ?? [];
+  return all.filter((item) => item.includes('class="title"'));
+}
+
+function titles(html: string): string[] {
+  return items(html).map((item) => /<span class="title">(.*?)<\/span>/.exec(item)![1]!);
+}
+
+/** The list item of the topmost book with this title. */
+function item(html: string, title: string): string {
+  const found = items(html)[titles(html).indexOf(title)];
+  expect(found, `the list item of "${title}"`).toBeDefined();
+  return found!;
+}
+
+function button(label: string): RegExp {
+  return new RegExp(`<button\\b[^>]*>\\s*${label}\\s*</button>`);
+}
+
+/** The opening tag of the link with this text. */
+function link(html: string, text: string): string {
+  const found = new RegExp(`(<a\\b[^>]*>)\\s*${text}\\s*</a>`).exec(html);
+  expect(found, `the link "${text}"`).not.toBeNull();
+  return found![1]!;
+}
+
+function expectCurrentView(html: string, current: "All books" | "Unread books"): void {
+  const other = current === "All books" ? "Unread books" : "All books";
+  expect(link(html, current)).toContain('aria-current="page"');
+  expect(link(html, other)).not.toContain("aria-current");
+}
+
+/** The hidden fields of a form, as the browser would send them. */
+function hiddenFields(form: string): Record<string, string> {
+  const inputs: string[] = form.match(/<input\b[^>]*>/g) ?? [];
+  return Object.fromEntries(
+    inputs
+      .filter((input) => input.includes('type="hidden"'))
+      .map((input) => [/name="([^"]*)"/.exec(input)![1]!, /value="([^"]*)"/.exec(input)![1]!]),
+  );
+}
+
 describe("the page", () => {
+  let books: BookService;
   let app: ReturnType<typeof createApp>;
 
   beforeEach(() => {
-    app = createApp(new BookService(openDatabase(":memory:")));
+    books = new BookService(openDatabase(":memory:"));
+    app = createApp(books);
   });
+
+  async function open(path: string): Promise<string> {
+    const response = await request(app).get(path).expect(200);
+    return response.text;
+  }
+
+  /** Submits the form of the button with this label, in the list item of the book. */
+  function click(html: string, title: string, label: string) {
+    const forms: string[] = item(html, title).match(/<form\b[\s\S]*?<\/form>/g) ?? [];
+    const form = forms.find((candidate) => button(label).test(candidate));
+    expect(form, `the button "${label}" at "${title}"`).toBeDefined();
+    expect(form).toContain('method="post"');
+    const action = /action="([^"]*)"/.exec(form!)![1]!;
+    return request(app).post(action).type("form").send(hiddenFields(form!));
+  }
+
+  /** Submits the form at the top of the page with what the user typed. */
+  function addFrom(html: string, fields: { title: string; author?: string }) {
+    const form = /<form\b[^>]*action="\/books"[^>]*>[\s\S]*?<\/form>/.exec(html)![0];
+    return request(app)
+      .post("/books")
+      .type("form")
+      .send({ ...hiddenFields(form), ...fields });
+  }
+
+  function markAsRead(title: string): void {
+    books.setRead(books.list().find((book) => book.title === title)!.id, true);
+  }
 
   it("says when there are no books", async () => {
     const response = await request(app).get("/");
@@ -43,5 +121,225 @@ describe("the page", () => {
 
     const response = await request(app).get("/");
     expect(response.text).toContain("&lt;b&gt;Emma&lt;/b&gt;");
+  });
+
+  // AC1: "Mark as read" in "All books"
+  it("AC1: marks a book as read", async () => {
+    books.add("Emma", "Jane Austen");
+
+    const response = await click(await open("/"), "Emma", "Mark as read").expect(303);
+
+    expect(response.headers.location).toBe("/");
+    const page = await open("/");
+    expectCurrentView(page, "All books");
+    expect(item(page, "Emma")).toContain(readMark);
+    expect(item(page, "Emma")).toMatch(button("Mark as unread"));
+  });
+
+  // AC2: "Mark as unread" in "All books"
+  it("AC2: marks a read book as unread again", async () => {
+    books.add("Emma", "Jane Austen");
+    markAsRead("Emma");
+
+    const response = await click(await open("/"), "Emma", "Mark as unread").expect(303);
+
+    expect(response.headers.location).toBe("/");
+    const page = await open("/");
+    expectCurrentView(page, "All books");
+    expect(item(page, "Emma")).not.toContain(readMark);
+    expect(item(page, "Emma")).toMatch(button("Mark as read"));
+  });
+
+  // AC3: the app opens with "All books"
+  it("AC3: opens with all books and shows which of them are read", async () => {
+    books.add("Emma", "Jane Austen");
+    books.add("Dracula", "Bram Stoker");
+    markAsRead("Emma");
+
+    const page = await open("/");
+
+    expectCurrentView(page, "All books");
+    expect(titles(page)).toEqual(["Dracula", "Emma"]);
+    expect(item(page, "Emma")).toContain(readMark);
+    expect(item(page, "Dracula")).not.toContain(readMark);
+  });
+
+  // AC4: "Unread books" shows only the unread books
+  it("AC4: shows only the unread books in the unread view", async () => {
+    books.add("Emma", "Jane Austen");
+    books.add("Dracula", "Bram Stoker");
+    books.add("Ulysses", "James Joyce");
+    markAsRead("Dracula");
+
+    const href = /href="([^"]*)"/.exec(link(await open("/"), "Unread books"))![1]!;
+    expect(href).toBe("/?show=unread");
+    const page = await open(href);
+
+    expect(titles(page)).toEqual(["Ulysses", "Emma"]);
+    expectCurrentView(page, "Unread books");
+  });
+
+  // AC5: back to "All books"
+  it("AC5: goes back from the unread view to all books", async () => {
+    books.add("Emma", "Jane Austen");
+    books.add("Dracula", "Bram Stoker");
+    books.add("Ulysses", "James Joyce");
+    markAsRead("Dracula");
+
+    const href = /href="([^"]*)"/.exec(link(await open("/?show=unread"), "All books"))![1]!;
+    expect(href).toBe("/");
+    const page = await open(href);
+
+    expect(titles(page)).toEqual(["Ulysses", "Dracula", "Emma"]);
+    expectCurrentView(page, "All books");
+  });
+
+  // AC6: marking in "Unread books" stays there, and the book disappears
+  it("AC6: removes a book from the unread view when it is marked as read", async () => {
+    books.add("Emma", "Jane Austen");
+    books.add("Dracula", "Bram Stoker");
+
+    const response = await click(await open("/?show=unread"), "Emma", "Mark as read").expect(303);
+
+    expect(response.headers.location).toBe("/?show=unread");
+    const page = await open("/?show=unread");
+    expectCurrentView(page, "Unread books");
+    expect(titles(page)).toEqual(["Dracula"]);
+  });
+
+  // AC7: all books are read
+  it('AC7: says "No unread books." when every book is read', async () => {
+    books.add("Emma", "Jane Austen");
+    markAsRead("Emma");
+
+    const page = await open("/?show=unread");
+
+    expect(page).toContain(noUnreadBooks);
+    expect(page).not.toContain("No books yet");
+    expectCurrentView(page, "Unread books");
+  });
+
+  // AC8: no books at all, in both views
+  it.each([
+    ["/", "All books"],
+    ["/?show=unread", "Unread books"],
+  ] as const)("AC8: says there are no books yet at %s, with both links", async (path, view) => {
+    const page = await open(path);
+
+    expect(page).toContain(noBooks);
+    expect(page).not.toContain(noUnreadBooks);
+    expectCurrentView(page, view);
+  });
+
+  // AC11: adding in "Unread books" stays there
+  it("AC11: stays in the unread view after adding a book", async () => {
+    books.add("Emma", "Jane Austen");
+
+    const response = await addFrom(await open("/?show=unread"), {
+      title: "Dracula",
+      author: "Bram Stoker",
+    }).expect(303);
+
+    expect(response.headers.location).toBe("/?show=unread");
+    const page = await open("/?show=unread");
+    expectCurrentView(page, "Unread books");
+    expect(titles(page)).toEqual(["Dracula", "Emma"]);
+    expect(item(page, "Dracula")).not.toContain(readMark);
+    expect(page).toMatch(/<input name="title" value=""/);
+    expect(page).toMatch(/<input name="author" value=""/);
+  });
+
+  // AC12: refused input in "Unread books"
+  it("AC12: keeps the unread view when the input is refused", async () => {
+    books.add("Emma", "Jane Austen");
+    books.add("Dracula", "Bram Stoker");
+    markAsRead("Emma");
+
+    const response = await addFrom(await open("/?show=unread"), { title: "Ulysses" }).expect(400);
+
+    expect(response.text).toContain("Please enter an author.");
+    expect(response.text).toMatch(/<input name="title" value="Ulysses"/);
+    expect(titles(response.text)).toEqual(["Dracula"]);
+    expectCurrentView(response.text, "Unread books");
+  });
+
+  // AC13: an old page sends the same mark again
+  it.each([
+    ["read", true],
+    ["unread", false],
+  ])("AC13: accepts marking a book as %s twice", async (action, isRead) => {
+    books.add("Emma", "Jane Austen");
+    const path = `/books/${books.list()[0]!.id}/${action}`;
+
+    await request(app).post(path).expect(303);
+    await request(app).post(path).expect(303);
+
+    expect(books.list()).toMatchObject([{ title: "Emma", isRead }]);
+  });
+
+  // AC15: a book that doesn't exist
+  it("AC15: answers 404 for a book that doesn't exist", async () => {
+    books.add("Emma", "Jane Austen");
+
+    const response = await request(app).post(`/books/${books.list()[0]!.id + 1}/read`);
+
+    expect(response.status).toBe(404);
+    expect(response.text).toContain("Book not found.");
+    expect(item(await open("/"), "Emma")).toMatch(button("Mark as read"));
+  });
+
+  // AC16: reloading after marking changes nothing
+  it("AC16: redirects after marking, so that reloading changes nothing", async () => {
+    books.add("Emma", "Jane Austen");
+
+    const response = await click(await open("/"), "Emma", "Mark as read").expect(303);
+
+    const first = await open(response.headers.location!);
+    const second = await open(response.headers.location!);
+    expect(second).toBe(first);
+    expect(item(second, "Emma")).toContain(readMark);
+  });
+
+  // AC17: HTML in the title of a read book
+  it("AC17: shows HTML in the title of a read book as text", async () => {
+    books.add("<b>Emma</b>", "Me");
+    markAsRead("<b>Emma</b>");
+
+    const page = await open("/");
+
+    expect(item(page, "&lt;b&gt;Emma&lt;/b&gt;")).toContain(readMark);
+    expect(page).not.toContain("<b>Emma</b>");
+  });
+
+  // Edge case: the last unread book is marked in "Unread books"
+  it('says "No unread books." after the last unread book is marked', async () => {
+    books.add("Emma", "Jane Austen");
+
+    const response = await click(await open("/?show=unread"), "Emma", "Mark as read").expect(303);
+
+    const page = await open(response.headers.location!);
+    expect(page).toContain(noUnreadBooks);
+    expect(titles(page)).toEqual([]);
+  });
+
+  // Edge case: HTML is plain text in the unread view too
+  it("shows HTML in a title as text in the unread view", async () => {
+    books.add("<b>Emma</b>", "Me");
+
+    const page = await open("/?show=unread");
+
+    expectCurrentView(page, "Unread books");
+    expect(titles(page)).toEqual(["&lt;b&gt;Emma&lt;/b&gt;"]);
+    expect(page).not.toContain("<b>Emma</b>");
+  });
+
+  // Edge case: an id that isn't a number
+  it.each(["read", "unread"])("answers 404 for /books/abc/%s", async (action) => {
+    books.add("Emma", "Jane Austen");
+
+    const response = await request(app).post(`/books/abc/${action}`);
+
+    expect(response.status).toBe(404);
+    expect(response.text).toContain("Book not found.");
   });
 });

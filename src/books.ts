@@ -9,12 +9,17 @@ export interface Book {
 
 export class InvalidBookError extends Error {}
 
+export class BookNotFoundError extends Error {}
+
+export type View = "all" | "unread";
+
 /** The reading list and its rules. */
 export class BookService {
   constructor(private readonly db: DatabaseSync) {}
 
   /** All books, the newest first. */
-  list(): Book[] {
+  list(view: View = "all"): Book[] {
+    if (view === "unread") throw new Error("Not implemented");
     return this.db
       .prepare("SELECT id, title, author, added_at FROM books ORDER BY id DESC")
       .all()
@@ -24,6 +29,14 @@ export class BookService {
         author: String(row.author),
         addedAt: String(row.added_at),
       }));
+  }
+
+  isEmpty(): boolean {
+    throw new Error("Not implemented");
+  }
+
+  setRead(id: number, isRead: boolean): void {
+    throw new Error("Not implemented");
   }
 
   add(title: string, author: string): void {
