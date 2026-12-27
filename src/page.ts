@@ -58,7 +58,13 @@ function renderViewField(view: View): string {
 function renderBooks(books: Book[], view: View, isEmpty: boolean): string {
   if (isEmpty) return `<p class="empty">No books yet. Add the first one.</p>`;
   if (books.length === 0) return `<p class="empty">No unread books.</p>`;
-  return `<ul class="books">${books.map((book) => renderBook(book, view)).join("")}</ul>`;
+  return `<p class="count">${countText(books.length, view)}</p>
+      <ul class="books">${books.map((book) => renderBook(book, view)).join("")}</ul>`;
+}
+
+/** The number of books in a view, such as "1 book" or "3 unread books". */
+function countText(count: number, view: View): string {
+  return `${count} ${view === "unread" ? "unread " : ""}${count === 1 ? "book" : "books"}`;
 }
 
 function renderBook(book: Book, view: View): string {

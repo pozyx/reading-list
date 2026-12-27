@@ -15,11 +15,13 @@ accounts or a login.
 
 ## The list
 
-Shaped by [#3](work/3-read-books/spec.md).
+Shaped by [#3](work/3-read-books/spec.md) and [#8](https://github.com/pozyx/reading-list/issues/8).
 
 - **Two views:** "All books" shows every book, "Unread books" only those not marked as read. Links between the form and
   the list switch between them, and the page shows which one is current. The app opens with "All books".
 - **Order:** the book added last is on top, in both views.
+- **Number of books:** above the list, each view says how many books it shows: "12 books" in "All books", "3 unread books"
+  in "Unread books". With nothing to show, there is no number.
 - **What a book shows:** its title and author, the word "Read" if it's marked as read, and a button to change that. The
   time it was added is stored, but not shown.
 - **Nothing to show:** without any books, both views say "No books yet. Add the first one." When all books are read,

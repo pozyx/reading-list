@@ -19,6 +19,8 @@ an author." What you typed stays in the form, so fill in the rest and click **Ad
 Your books are listed below the form, the newest first. Before you add one, the page says "No books yet. Add the first
 one."
 
+The line above the list says how many books it shows, for example "12 books", or "3 unread books" in **Unread books**.
+
 - Click **Unread books** to see only the books you haven't read yet. When you have read them all, the page says "No unread
   books."
 - Click **All books** to see every book again. The app always opens with this view.
