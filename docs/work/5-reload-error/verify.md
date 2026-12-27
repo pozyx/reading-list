@@ -1,6 +1,6 @@
 # Verify: No error when the page is opened again after a failed add (#5)
 
-Status: draft
+Status: approved by Martin on 2026-12-27 (in chat)
 Spec: [spec.md](spec.md), plan: [plan.md](plan.md). Verified on commit `528fc49`, 2026-12-27.
 
 ## Build and tests
