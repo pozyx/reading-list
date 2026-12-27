@@ -9,5 +9,4 @@ Format: `- <date>: <what happened or the idea> (<where: issue, PR, file>)`
 
 ## Open
 
-- 2026-12-27: `/sdlc:review-work` step 4 could say that `gh pr create` must be a command of its own: the review gate refuses
-  it when it is combined with `git push` (#5, PR #6)
+None.
