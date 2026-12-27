@@ -1,0 +1,28 @@
+{
+  "commands": {
+    "build": "npm run typecheck && npm run build",
+    "test": "npm test",
+    "format": [{ "match": "\\.(ts|js|css|json|md)$", "run": "npx prettier --write {file}" }]
+  },
+  "paths": {
+    "code": [
+      "src/",
+      "public/",
+      "migrations/",
+      "package.json",
+      "package-lock.json",
+      "tsconfig.json",
+      "tsconfig.build.json"
+    ],
+    "tests": ["tests/"],
+    "reviewFree": ["docs/"]
+  },
+  "protectedPaths": ["migrations"],
+  "stopTests": { "failureLines": "FAIL |✕|×|Error:|Expected|Received|^\\s*[-+] " },
+  "app": {
+    "start": "PORT={port} npx tsx src/server.ts",
+    "env": { "DATABASE_FILE": "{dataDir}/verify.db" },
+    "ports": "5301-5399"
+  },
+  "github": { "ciCheck": "build-and-test", "reviewCheck": "claude-review" }
+}

@@ -1,0 +1,92 @@
+name: Claude Code
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [opened, assigned]
+  pull_request_review:
+    types: [submitted]
+
+jobs:
+  claude:
+    # Only the repo's own people. The action checks for write access too, but the steps before it already run the code.
+    if: |
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
+        github.event.comment.author_association || github.event.review.author_association || github.event.issue.author_association) &&
+      ((github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
+       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
+       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))))
+    runs-on: ubuntu-latest
+    # The limit stops a run that hangs: from outside it only looks busy. Raise it if the project's build and tests are slow.
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read # Required for Claude to read CI results on PRs
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the sdlc plugin compares branches: review gate, earlier runs' branches
+
+      # The Stop hook runs the tests, so every run needs the toolchain.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # For the smoke test in sdlc:verify; Chrome is on the runner already. Installed here, so that it starts at once.
+      - name: Install the browser tool
+        run: npm install -g chrome-devtools-mcp@1.17.0
+
+      # A fixed release: the plugin runs here with this job's tokens, so a newer one comes in only when someone changes this line.
+      # Outside the working folder, where a PR's own files can't take its place.
+      - name: Get the sdlc plugin
+        run: git clone --quiet --depth 1 --branch 'v0.13.0' 'https://github.com/pozyx/ai-sdlc-plugin.git' "$RUNNER_TEMP/sdlc-plugin"
+
+      - name: Run Claude Code
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        env:
+          # The sdlc plugin then runs the stages without approvals in chat: the PR is the gate (the plugin's unattended.md).
+          SDLC_UNATTENDED: '1'
+          # The action stops at Claude's first result, also with a helper agent still running in the background.
+          # https://github.com/anthropics/claude-code-action/issues/1852
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+          # This is an optional setting that allows Claude to read CI results on PRs
+          additional_permissions: |
+            actions: read
+
+          # The process plugin, as fetched above. Not './': on a PR that would run the PR's own hooks here.
+          plugin_marketplaces: '${{ runner.temp }}/sdlc-plugin'
+          plugins: 'sdlc@ai-sdlc'
+
+          # On a PR by someone without write access, the action blocks every command that runs its code, build and tests included.
+          # It counts bots as such, so a run on a PR that @claude opened couldn't build or test. Off for those PRs only.
+          restrict_untrusted_prs: ${{ (github.event.issue.user.login || github.event.pull_request.user.login) != 'claude[bot]' }}
+
+          # Like the plugin's work-item branches, e.g. 57-overdue-tasks-are-marked-an
+          branch_name_template: '{{entityNumber}}-{{description}}'
+
+          # No `prompt:` here: with one, the action no longer answers the comment that mentions @claude.
+          # The allow rules in .claude/settings.json don't count in a folder that nobody has marked as trusted, so the
+          # commands every run needs are here. Not available: what needs someone in the chat, and merging or approving a PR.
+          # Opus: the main model does most of the work, and nobody corrects it halfway. The plugin's agents name their own.
+          # The browser may open only the app on this machine (ws: is for its live connections), no other site.
+          claude_args: >-
+            --model opus
+            --mcp-config '{"mcpServers":{"chrome-devtools":{"command":"chrome-devtools-mcp","args":["--headless","--isolated","--usageStatistics=false","--allowedUrlPattern","http://localhost:*/*","--allowedUrlPattern","ws://localhost:*/*"]}}}'
+            --allowedTools "mcp__chrome-devtools,Bash(ss -ltnp *),Bash(kill *),Bash(git worktree add *),Bash(git worktree remove *),Skill(sdlc:intent),Skill(sdlc:spec),Skill(sdlc:plan-work),Skill(sdlc:verify),Skill(sdlc:review-work),Bash(npm run typecheck *),Bash(npm run build *),Bash(npm test *),Bash(npx prettier --write *),Bash(npx tsx src/server.ts *),Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git fetch origin *),Bash(git merge --no-edit *),Bash(git branch --show-current),Bash(git branch --list *),Bash(git branch -a),Bash(git branch -a --no-merged *),Bash(git rev-parse *),Bash(git show *),Bash(git merge-base *),Bash(git ls-files *),Bash(gh issue view *),Bash(gh pr view *),Bash(gh pr list *),Bash(gh pr checks *),Bash(gh pr create *),Bash(gh issue comment *)"
+            --disallowedTools "EnterPlanMode,AskUserQuestion,Bash(gh pr merge *),Bash(gh pr review *)"

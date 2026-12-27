@@ -1,0 +1,30 @@
+# Reading list
+
+A small web app for the books you want to read. How to run and configure it: [README.md](README.md).
+
+## Commands
+
+- Type check and build: `npm run typecheck && npm run build` (the build alone doesn't check `tests/`)
+- All tests: `npm test`
+- One test file: `npm test -- tests/books.test.ts`; one test: `npm test -- -t "lists the newest book first"`
+- Format: `npm run format`
+- Run the app: `npm run dev`, then <http://localhost:3000>. `PORT` and `DATABASE_FILE` change the port and the database.
+
+## Architecture
+
+Express renders HTML on the server; there is no JavaScript in the browser. Books are kept in SQLite, through Node's built-in `node:sqlite`. A request goes through `src/app.ts` to `BookService`, which reads or writes the database; `src/page.ts` turns the result into HTML.
+
+The business rules live in `src/books.ts`. It throws `InvalidBookError` with the message for the user, and `src/app.ts` shows that message with status 400.
+
+- `src/server.ts`: the entry point; reads the environment variables and starts the server
+- `src/app.ts`: the routes
+- `src/books.ts`: the reading list and its rules
+- `src/page.ts`: the HTML; everything a user typed goes through `escapeHtml`
+- `src/database.ts`: opens the database and runs the migrations it hasn't seen yet
+- `migrations/`: numbered SQL files, run in the order of their names. Add a new one; never change one that was released.
+- `public/`: static files (the stylesheet)
+- `tests/`: Vitest, one file per source file it tests; Supertest for the routes, `:memory:` databases where possible
+
+## Releases
+
+Users get a merge with the next version. The maintainer releases it by hand: raise `version` in `package.json`, merge that, then publish a GitHub release with a tag like `v0.2.0`. Users update their copy to that tag. No workflow does any of this.
