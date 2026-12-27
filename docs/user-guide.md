@@ -19,4 +19,15 @@ an author." What you typed stays in the form, so fill in the rest and click **Ad
 Your books are listed below the form, the newest first. Before you add one, the page says "No books yet. Add the first
 one."
 
-You can't change or remove a book yet, so check the spelling before you click **Add**.
+- Click **Unread books** to see only the books you haven't read yet. When you have read them all, the page says "No unread
+  books."
+- Click **All books** to see every book again. The app always opens with this view.
+
+You can't edit or remove a book yet, so check the spelling before you click **Add**.
+
+## Mark a book as read
+
+Click **Mark as read** next to the book. It then has the word "Read" next to its title and author. If you do this in
+**Unread books**, the book disappears from that list; you still find it in **All books**.
+
+Clicked the wrong one, or want to read a book again? Go to **All books** and click **Mark as unread**.
