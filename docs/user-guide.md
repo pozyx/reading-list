@@ -1,6 +1,6 @@
 # Reading list: user guide
 
-Status: draft
+Status: approved by Martin on 2026-12-27 (in chat)
 
 Reading list keeps track of the books you want to read. This page shows how to use it. (The exact rules, for the team,
 are in [features.md](features.md).) How to install and start it is in the [README](../README.md).
