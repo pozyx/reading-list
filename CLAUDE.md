@@ -28,3 +28,9 @@ The business rules live in `src/books.ts`. It throws `InvalidBookError` with the
 ## Releases
 
 Users get a merge with the next version. The maintainer releases it by hand: raise `version` in `package.json`, merge that, then publish a GitHub release with a tag like `v0.2.0`. Users update their copy to that tag. No workflow does any of this.
+
+## Process
+
+Additions to the sdlc plugin (0.13.0). Each one can go once the plugin says the same.
+
+- Open a PR in separate commands: push the branch, write the PR's text to a file, then run `gh pr create … --body-file <file>` on its own. The review gate refuses it when it is combined with anything else.
