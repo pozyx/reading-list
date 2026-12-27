@@ -1,3 +1,5 @@
 dist/
 node_modules/
 package-lock.json
+# Installed from the sdlc plugin; kept as they are, so /sdlc:setup check can compare them
+.github/workflows/claude*.yml
