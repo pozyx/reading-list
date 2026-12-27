@@ -16,8 +16,13 @@ export function createApp(books: BookService): Express {
     response.send(page(toView(request.query.show)));
   });
 
+  // After a failed add, this is the address in the address bar; opening it again leads back to the list.
+  app.get("/books", (request, response) => {
+    response.redirect(302, viewUrl(toView(request.query.show)));
+  });
+
   app.post("/books", (request, response) => {
-    const view = toView(request.body?.show);
+    const view = toView(request.query.show);
     const title = String(request.body?.title ?? "");
     const author = String(request.body?.author ?? "");
     try {

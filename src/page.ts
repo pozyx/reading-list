@@ -15,6 +15,11 @@ export function viewUrl(view: View): string {
   return view === "unread" ? "/?show=unread" : "/";
 }
 
+/** Where the add form is sent. It names the view, so that opening this address again leads back to it. */
+function addUrl(view: View): string {
+  return view === "unread" ? "/books?show=unread" : "/books";
+}
+
 export function renderPage(data: PageData): string {
   const { books, view, isEmpty, error, title = "", author = "" } = data;
   return `<!doctype html>
@@ -28,10 +33,9 @@ export function renderPage(data: PageData): string {
   <body>
     <main>
       <h1>Reading list</h1>
-      <form method="post" action="/books">
+      <form method="post" action="${addUrl(view)}">
         <label>Title <input name="title" value="${escapeHtml(title)}" /></label>
         <label>Author <input name="author" value="${escapeHtml(author)}" /></label>
-        ${renderViewField(view)}
         <button type="submit">Add</button>
       </form>
       ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ""}
