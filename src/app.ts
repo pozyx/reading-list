@@ -1,30 +1,54 @@
 import { join } from "node:path";
 import express, { type Express } from "express";
-import { type BookService, InvalidBookError } from "./books.js";
-import { renderPage } from "./page.js";
+import { BookNotFoundError, type BookService, InvalidBookError, type View } from "./books.js";
+import { type PageData, renderPage, viewUrl } from "./page.js";
 
 export function createApp(books: BookService): Express {
   const app = express();
   app.use(express.static(join(import.meta.dirname, "..", "public")));
   app.use(express.urlencoded({ extended: false }));
 
-  app.get("/", (_request, response) => {
-    response.send(renderPage({ books: books.list() }));
+  function page(view: View, form: Pick<PageData, "error" | "title" | "author"> = {}): string {
+    return renderPage({ books: books.list(view), view, isEmpty: books.isEmpty(), ...form });
+  }
+
+  app.get("/", (request, response) => {
+    response.send(page(toView(request.query.show)));
   });
 
   app.post("/books", (request, response) => {
+    const view = toView(request.body?.show);
     const title = String(request.body?.title ?? "");
     const author = String(request.body?.author ?? "");
     try {
       books.add(title, author);
-      response.redirect(303, "/");
+      response.redirect(303, viewUrl(view));
     } catch (error) {
       if (!(error instanceof InvalidBookError)) throw error;
-      response
-        .status(400)
-        .send(renderPage({ books: books.list(), error: error.message, title, author }));
+      response.status(400).send(page(view, { error: error.message, title, author }));
     }
   });
 
+  for (const [action, isRead] of [
+    ["read", true],
+    ["unread", false],
+  ] as const) {
+    app.post(`/books/:id/${action}`, (request, response) => {
+      try {
+        // An id that isn't a number becomes NaN, which no book has.
+        books.setRead(Number(request.params.id), isRead);
+        response.redirect(303, viewUrl(toView(request.body?.show)));
+      } catch (error) {
+        if (!(error instanceof BookNotFoundError)) throw error;
+        response.status(404).type("text").send(error.message);
+      }
+    });
+  }
+
   return app;
+}
+
+/** The view named in an address or a form; anything unknown means all books. */
+function toView(show: unknown): View {
+  return show === "unread" ? "unread" : "all";
 }

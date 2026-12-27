@@ -1,13 +1,22 @@
-import type { Book } from "./books.js";
+import type { Book, View } from "./books.js";
 
 export interface PageData {
   books: Book[];
+  view: View;
+  /** Whether there are no books at all, in any view. */
+  isEmpty: boolean;
   error?: string;
   title?: string;
   author?: string;
 }
 
-export function renderPage({ books, error, title = "", author = "" }: PageData): string {
+/** The address of a view. */
+export function viewUrl(view: View): string {
+  return view === "unread" ? "/?show=unread" : "/";
+}
+
+export function renderPage(data: PageData): string {
+  const { books, view, isEmpty, error, title = "", author = "" } = data;
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -22,22 +31,44 @@ export function renderPage({ books, error, title = "", author = "" }: PageData):
       <form method="post" action="/books">
         <label>Title <input name="title" value="${escapeHtml(title)}" /></label>
         <label>Author <input name="author" value="${escapeHtml(author)}" /></label>
+        ${renderViewField(view)}
         <button type="submit">Add</button>
       </form>
       ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ""}
-      ${renderBooks(books)}
+      <nav>${renderViewLink("all", "All books", view)} ${renderViewLink("unread", "Unread books", view)}</nav>
+      ${renderBooks(books, view, isEmpty)}
     </main>
   </body>
 </html>`;
 }
 
-function renderBooks(books: Book[]): string {
-  if (books.length === 0) return `<p class="empty">No books yet. Add the first one.</p>`;
-  const items = books.map(
-    (book) =>
-      `<li><span class="title">${escapeHtml(book.title)}</span> <span class="author">${escapeHtml(book.author)}</span></li>`,
-  );
-  return `<ul class="books">${items.join("")}</ul>`;
+function renderViewLink(target: View, text: string, current: View): string {
+  return `<a href="${viewUrl(target)}"${target === current ? ' aria-current="page"' : ""}>${text}</a>`;
+}
+
+/** Sends the view along with a form, so that the user stays in it. */
+function renderViewField(view: View): string {
+  return view === "unread" ? `<input type="hidden" name="show" value="unread" />` : "";
+}
+
+function renderBooks(books: Book[], view: View, isEmpty: boolean): string {
+  if (isEmpty) return `<p class="empty">No books yet. Add the first one.</p>`;
+  if (books.length === 0) return `<p class="empty">No unread books.</p>`;
+  return `<ul class="books">${books.map((book) => renderBook(book, view)).join("")}</ul>`;
+}
+
+function renderBook(book: Book, view: View): string {
+  return `<li>
+        <div>
+          <span class="title">${escapeHtml(book.title)}</span>
+          <span class="author">${escapeHtml(book.author)}</span>
+          ${book.isRead ? `<span class="read">Read</span>` : ""}
+        </div>
+        <form method="post" action="/books/${book.id}/${book.isRead ? "unread" : "read"}">
+          ${renderViewField(view)}
+          <button type="submit">${book.isRead ? "Mark as unread" : "Mark as read"}</button>
+        </form>
+      </li>`;
 }
 
 function escapeHtml(text: string): string {

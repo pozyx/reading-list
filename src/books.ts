@@ -5,6 +5,7 @@ export interface Book {
   title: string;
   author: string;
   addedAt: string;
+  isRead: boolean;
 }
 
 export class InvalidBookError extends Error {}
@@ -17,26 +18,31 @@ export type View = "all" | "unread";
 export class BookService {
   constructor(private readonly db: DatabaseSync) {}
 
-  /** All books, the newest first. */
+  /** The books of a view, the newest first. */
   list(view: View = "all"): Book[] {
-    if (view === "unread") throw new Error("Not implemented");
+    const filter = view === "unread" ? "WHERE is_read = 0" : "";
     return this.db
-      .prepare("SELECT id, title, author, added_at FROM books ORDER BY id DESC")
+      .prepare(`SELECT id, title, author, added_at, is_read FROM books ${filter} ORDER BY id DESC`)
       .all()
       .map((row) => ({
         id: Number(row.id),
         title: String(row.title),
         author: String(row.author),
         addedAt: String(row.added_at),
+        isRead: row.is_read === 1,
       }));
   }
 
+  /** Whether there are no books at all, read or unread. */
   isEmpty(): boolean {
-    throw new Error("Not implemented");
+    return this.db.prepare("SELECT 1 FROM books LIMIT 1").get() === undefined;
   }
 
   setRead(id: number, isRead: boolean): void {
-    throw new Error("Not implemented");
+    const { changes } = this.db
+      .prepare("UPDATE books SET is_read = ? WHERE id = ?")
+      .run(isRead ? 1 : 0, id);
+    if (changes === 0) throw new BookNotFoundError("Book not found.");
   }
 
   add(title: string, author: string): void {
