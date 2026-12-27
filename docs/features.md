@@ -39,11 +39,15 @@ Shaped by [#3](work/3-read-books/spec.md).
 
 ## Adding a book
 
+Shaped by [#5](work/5-reload-error/spec.md).
+
 - **Fields:** title and author, both required. Spaces around them are removed.
 - **After adding:** the page loads again in the same view, with the new book on top and an empty form.
 - **Missing title:** "Please enter a title." This also counts when the title is only spaces.
 - **Missing author:** "Please enter an author." When both are missing, only the message about the title appears.
 - **After an error:** nothing is saved, the form keeps what was typed, and the view stays the same.
+- **Opening the address again after an error** (from the address bar): the list in the same view, without the message and
+  with an empty form. Nothing is added or changed.
 - **Duplicates:** the same book can be added more than once.
 - **HTML in a title or author:** shown as plain text.
 

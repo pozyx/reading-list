@@ -76,11 +76,19 @@ describe("the page", () => {
     return request(app).post(action).type("form").send(hiddenFields(form!));
   }
 
+  /** The form at the top of the page, and the address it is sent to. */
+  function addForm(html: string): { form: string; action: string } {
+    // Not the forms for marking a book, which are sent to /books/<id>/...
+    const found = /<form\b[^>]*action="(\/books(?:\?[^"]*)?)"[^>]*>[\s\S]*?<\/form>/.exec(html);
+    expect(found, "the add form").not.toBeNull();
+    return { form: found![0], action: found![1]!.replaceAll("&amp;", "&") };
+  }
+
   /** Submits the form at the top of the page with what the user typed. */
   function addFrom(html: string, fields: { title: string; author?: string }) {
-    const form = /<form\b[^>]*action="\/books"[^>]*>[\s\S]*?<\/form>/.exec(html)![0];
+    const { form, action } = addForm(html);
     return request(app)
-      .post("/books")
+      .post(action)
       .type("form")
       .send({ ...hiddenFields(form), ...fields });
   }
@@ -341,5 +349,195 @@ describe("the page", () => {
 
     expect(response.status).toBe(404);
     expect(response.text).toContain("Book not found.");
+  });
+
+  describe("#5: opening the page again after a failed add", () => {
+    function expectNoMessageAndEmptyForm(html: string): void {
+      expect(html).not.toContain("Please enter");
+      expect(html).not.toContain('role="alert"');
+      expect(html).toMatch(/<input name="title" value=""/);
+      expect(html).toMatch(/<input name="author" value=""/);
+    }
+
+    /**
+     * Sends the add form of this page, which is refused, and then opens the address it was sent to,
+     * following the redirect.
+     */
+    async function openAgain(html: string, fields: { title: string; author?: string }) {
+      const { action } = addForm(html);
+      await addFrom(html, fields).expect(400);
+      const response = await request(app).get(action).expect(302);
+      const location = response.headers.location!;
+      return { action, location, page: await open(location) };
+    }
+
+    function addEmmaAndDracula(): void {
+      books.add("Emma", "Jane Austen");
+      books.add("Dracula", "Bram Stoker");
+    }
+
+    // AC1: the list instead of "Cannot GET /books"
+    it("AC1: shows the list again, newest book first", async () => {
+      addEmmaAndDracula();
+
+      const { page } = await openAgain(await open("/"), { title: "Ulysses" });
+
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expect(page).not.toContain("Cannot GET");
+    });
+
+    // AC2: no message, empty fields
+    it("AC2: shows no message and an empty form", async () => {
+      addEmmaAndDracula();
+
+      const { page } = await openAgain(await open("/"), { title: "Ulysses" });
+
+      expectNoMessageAndEmptyForm(page);
+    });
+
+    // AC3: whichever field was missing
+    it.each([
+      ["the title", { title: "", author: "James Joyce" }],
+      ["the author", { title: "Ulysses", author: "" }],
+      ["both fields", { title: "", author: "" }],
+    ])("AC3: shows the list after a failed add without %s", async (_missing, fields) => {
+      addEmmaAndDracula();
+
+      const { page } = await openAgain(await open("/"), fields);
+
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expectNoMessageAndEmptyForm(page);
+    });
+
+    // AC4: the view the add failed in
+    it.each([
+      ["/?show=unread", "Unread books", ["Dracula"]],
+      ["/", "All books", ["Dracula", "Emma"]],
+    ] as const)("AC4: stays in the view of %s", async (path, view, shown) => {
+      addEmmaAndDracula();
+      markAsRead("Emma");
+
+      const { page } = await openAgain(await open(path), { title: "Ulysses" });
+
+      expectCurrentView(page, view);
+      expect(titles(page)).toEqual(shown);
+    });
+
+    // AC5: opening several times changes nothing
+    it("AC5: adds and changes no book when opened three times", async () => {
+      addEmmaAndDracula();
+      markAsRead("Emma");
+      const { action, location } = await openAgain(await open("/"), { title: "Ulysses" });
+
+      // openAgain opened it once; twice more.
+      for (let time = 2; time <= 3; time++) {
+        const response = await request(app).get(action).expect(302);
+        expect(response.headers.location).toBe(location);
+        await open(location);
+      }
+
+      expect(books.list()).toHaveLength(2);
+      expect(books.list()).toMatchObject([
+        { title: "Dracula", isRead: false },
+        { title: "Emma", isRead: true },
+      ]);
+    });
+
+    // AC6: no books yet
+    it.each([
+      ["/", "All books"],
+      ["/?show=unread", "Unread books"],
+    ] as const)("AC6: says there are no books yet after a failed add at %s", async (path, view) => {
+      const { page } = await openAgain(await open(path), { title: "Ulysses" });
+
+      expect(page).toContain(noBooks);
+      expectCurrentView(page, view);
+    });
+
+    // AC7: the normal address of the view
+    it.each([
+      ["/", "All books"],
+      ["/?show=unread", "Unread books"],
+    ] as const)("AC7: redirects to the address of the link to %s", async (path, view) => {
+      books.add("Emma", "Jane Austen");
+
+      const { location, page } = await openAgain(await open(path), { title: "Ulysses" });
+
+      expect(location).toBe(path);
+      expect(link(page, view)).toContain(`href="${location}"`);
+    });
+
+    // AC8 is covered by "AC12: keeps the unread view when the input is refused" above.
+
+    // AC9: adding works as usual afterwards
+    it("AC9: adds a book from the page that was opened again", async () => {
+      addEmmaAndDracula();
+      const { page } = await openAgain(await open("/"), { title: "Ulysses" });
+
+      const response = await addFrom(page, { title: "Ulysses", author: "James Joyce" }).expect(303);
+
+      const after = await open(response.headers.location!);
+      expect(titles(after)).toEqual(["Ulysses", "Dracula", "Emma"]);
+      expectNoMessageAndEmptyForm(after);
+    });
+
+    // AC10: several failed adds in a row
+    it("AC10: stays in the unread view after two failed adds", async () => {
+      addEmmaAndDracula();
+      markAsRead("Emma");
+      const first = await addFrom(await open("/?show=unread"), { title: "Ulysses" }).expect(400);
+
+      const { page } = await openAgain(first.text, { title: "Ulysses" });
+
+      expectCurrentView(page, "Unread books");
+      expect(titles(page)).toEqual(["Dracula"]);
+    });
+
+    // AC11: all books are read
+    it('AC11: says "No unread books." when every book is read', async () => {
+      books.add("Emma", "Jane Austen");
+      markAsRead("Emma");
+
+      const { page } = await openAgain(await open("/?show=unread"), { title: "Ulysses" });
+
+      expect(page).toContain(noUnreadBooks);
+      expectCurrentView(page, "Unread books");
+    });
+
+    // AC12: the app itself still opens with "All books"
+    it("AC12: opens the app with all books afterwards", async () => {
+      addEmmaAndDracula();
+      markAsRead("Emma");
+      await openAgain(await open("/?show=unread"), { title: "Ulysses" });
+
+      const page = await open("/");
+
+      expectCurrentView(page, "All books");
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+    });
+
+    // Edge case: only spaces were typed
+    it("shows the list after a failed add with only spaces", async () => {
+      addEmmaAndDracula();
+
+      const { page } = await openAgain(await open("/"), { title: "   ", author: "   " });
+
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expectNoMessageAndEmptyForm(page);
+    });
+
+    // Edge case: opened without a failed add before it
+    it.each([
+      ["/books", "/", "All books"],
+      ["/books?show=unread", "/?show=unread", "Unread books"],
+      ["/books?show=other", "/", "All books"],
+    ] as const)("redirects %s to %s without a failed add", async (path, target, view) => {
+      books.add("Emma", "Jane Austen");
+
+      const response = await request(app).get(path).expect(302);
+
+      expect(response.headers.location).toBe(target);
+      expectCurrentView(await open(target), view);
+    });
   });
 });
