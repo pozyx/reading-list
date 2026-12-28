@@ -172,3 +172,29 @@ it("removes the read dates of version 0.4.0 and keeps everything else", () => {
   ]);
   updated.close();
 });
+
+// Dropping a column leaves its old contents in the unused space of the file
+it("leaves no read dates of version 0.4.0 anywhere in the database file", () => {
+  const file = join(folder, "test.db");
+  const old = openOldDatabase(file, [
+    "001-create-books.sql",
+    "002-add-is-read.sql",
+    "003-add-edition.sql",
+    "004-add-read-on.sql",
+  ]);
+  const insert = old.prepare(
+    "INSERT INTO books (title, author, added_at, is_read, read_on) VALUES (?, ?, ?, ?, ?)",
+  );
+  // Enough books to fill several pages of the file.
+  for (let i = 1; i <= 300; i++) {
+    insert.run(`Book ${i}`, "Jane Austen", "2026-01-01T10:00:00.000Z", 1, "2026-12-28");
+  }
+  old.close();
+  expect(readFileSync(file).includes("2026-12-28")).toBe(true);
+
+  const updated = openDatabase(file);
+  expect(new BookService(updated).list()).toHaveLength(300);
+  updated.close();
+
+  expect(readFileSync(file).includes("2026-12-28")).toBe(false);
+});
