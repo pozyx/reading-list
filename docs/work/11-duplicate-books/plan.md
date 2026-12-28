@@ -20,6 +20,10 @@ What it builds on:
 - The first try, commit `0d79e0e`: its comparison (`isSameText` and `comparable` in `src/books.ts`) already ignores
   capital letters, extra spaces and how accented letters are stored.
 
+**After the pause (2026-12-28):** `main` was merged into the branch, with the read date of #17 (`read_on`, migration 004,
+not released yet). Migrations 003 and 004 each add one column and work in either order. In the list, the edition stands
+between the author and the read mark.
+
 ## Design choices
 
 - **Build it anew, taking over only the old comparison.** Turned down: reverting the undo (merge commit `5b65852`). That
@@ -45,6 +49,8 @@ What it builds on:
    gets `edition` (always `""` for now), and `add` gets a third parameter that throws when it isn't empty. It also
    changes the older test "AC14: marks only one of two equal books" (#3) to put its two books straight into the database,
    because `add` will refuse the second one. Commit them red, on their own, in the same turn as steps 3 to 5.
+   Done before the pause. #17 was merged since then, with a test that needs the same change: "AC14: gives each of two equal
+   books its own date". Change it and take out the skips marked "paused #11", in one commit before step 3.
 3. **Rules, in `src/books.ts`.**
    - `Book` gets `edition: string`, empty when there is none, and `list()` reads it.
    - `add(title: string, author: string, edition = "")` trims the edition and stores it.
@@ -105,7 +111,7 @@ in blocks named after #11, because their AC numbers are used by older items too.
 | AC21 | Opening the address again after a refusal: same view, no message, three empty fields, no book added (page)          |
 | —    | Quotes in an edition: the same text is refused, and the form shows it as typed (page)                               |
 | —    | The same book sent twice at the same time: one is added, the other refused (page)                                   |
-| —    | Duplicates from before the update are marked as read separately: the changed test "AC14" of #3 (service)            |
+| —    | Duplicates from before the update are marked as read separately: the changed tests "AC14" of #3 and #17 (service)   |
 
 ## Risks
 
