@@ -812,7 +812,7 @@ describe("the page", () => {
     const alreadyListed =
       "This book is already on your list. If yours is another edition, enter it under &quot;Edition&quot;.";
     const notFound = "Book not found.";
-    const undone = /This can(?:'|&#39;|&rsquo;|’)t be undone\./;
+    const undone = /You can(?:'|&#39;|&rsquo;|’)t undo this\./;
     let db: DatabaseSync;
 
     beforeEach(() => {
