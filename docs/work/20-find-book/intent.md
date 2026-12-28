@@ -1,6 +1,6 @@
 # Intent: Find a book in a long list (#20)
 
-Status: approved by Martin on 2026-12-28 (in chat)
+Status: dropped on 2026-12-28: the app should stay simple for now
 Issue: [#20](https://github.com/pozyx/reading-list/issues/20)
 
 ## Problem
