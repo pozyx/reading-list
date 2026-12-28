@@ -1,6 +1,6 @@
 # Spec: Find a book in a long list (#20)
 
-Status: draft
+Status: approved by Martin on 2026-12-28 (in chat)
 Intent: [intent.md](intent.md)
 
 ## Behaviour
