@@ -15,19 +15,20 @@ accounts or a login.
 
 ## The list
 
-Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading-list/issues/8) and
-[#11](work/11-duplicate-books/spec.md).
+Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading-list/issues/8),
+[#11](work/11-duplicate-books/spec.md) and [#21](work/21-edit-remove/spec.md).
 
 - **Two views:** "All books" shows every book, "Unread books" only those not marked as read. Links between the form and
   the list switch between them, and the page shows which one is current. The app opens with "All books".
 - **Order:** the book added last is on top, in both views.
 - **Number of books:** above the list, each view says how many books it shows: "12 books" in "All books", "3 unread books"
   in "Unread books". With nothing to show, there is no number.
-- **What a book shows:** its title and author, its edition if it has one, the word "Read" if it's marked as read, and a
-  button to change that. The time it was added is stored, but not shown.
+- **What a book shows:** its title and author, its edition if it has one, the word "Read" if it's marked as read, a
+  button to change that, and the links "Edit" and "Remove". The time it was added is stored, but not shown.
+- **On a narrow screen** (up to 30rem, a phone): the button and the links are below the book instead of next to it, so a
+  long title has the full width.
 - **Nothing to show:** without any books, both views say "No books yet. Add the first one." When all books are read,
   "Unread books" says "No unread books."
-- **No editing or removing:** after adding, only the read mark of a book can be changed.
 
 ## Read and unread
 
@@ -37,7 +38,9 @@ Shaped by [#3](work/3-read-books/spec.md).
   the view they were in, so a book marked as read in "Unread books" disappears from there.
 - **New books** are unread.
 - **Marking again:** marking a book as read that is already read changes nothing and is no error. The same goes for unread.
-- **A book that doesn't exist:** the answer is "Book not found." (status 404).
+- **A book that doesn't exist,** for example one removed in another tab: the answer is "Book not found." (status 404).
+  The same goes for opening, saving and removing it on the pages "Edit" and "Remove", and for an id that isn't a number.
+  A book added later never takes the place of a removed one.
 - **Not recorded:** when a book was read.
 
 ## Adding a book
@@ -59,6 +62,31 @@ Shaped by [#5](work/5-reload-error/spec.md) and [#11](work/11-duplicate-books/sp
   - Two books without an edition count as the same edition. One with an edition and one without are different books.
   - A missing title or author is reported first.
 - **HTML in a title, author or edition:** shown as plain text.
+
+## Correcting a book
+
+Shaped by [#21](work/21-edit-remove/spec.md).
+
+- **"Edit"** at a book opens the page "Edit a book", with its title, author and edition in the same three boxes as the
+  form for adding, the button "Save" and the link "Cancel". Opening it changes nothing.
+- **The rules of adding apply:** spaces around the texts go, the same messages for a missing title or author, and a book
+  can't be turned into one that is already on the list. It is compared with the **other** books, so changing only
+  capital letters or spaces is saved. A book that stays the same book is always saved, also a duplicate from before #11.
+- **After an error** (status 400): nothing is changed, the page shows the message and keeps what was typed. Opening its
+  address again shows the book as stored, without the message.
+- **What stays:** the read mark and the place of the book in the list.
+- **Afterwards,** "Save" and "Cancel" lead back to the list in the view the user came from.
+
+## Removing a book
+
+Shaped by [#21](work/21-edit-remove/spec.md).
+
+- **"Remove"** at a book opens the page "Remove this book?", which names the book by title, author and edition and says
+  "This can't be undone." Opening it removes nothing. Only its button "Remove" removes the book; "Cancel" doesn't.
+- **Afterwards,** both lead back to the list in the view the user came from. Without books left, it says "No books yet.
+  Add the first one."
+- **Not possible:** getting a removed book back, and removing several books at once. A removed book can be added again,
+  as a new, unread book.
 
 ## Data
 

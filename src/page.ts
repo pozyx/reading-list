@@ -23,6 +23,57 @@ function addUrl(view: View): string {
 
 export function renderPage(data: PageData): string {
   const { books, view, isEmpty, error, title = "", author = "", edition = "" } = data;
+  return renderFrame(`<form method="post" action="${addUrl(view)}">
+        ${renderBookFields({ title, author, edition })}
+        <button type="submit">Add</button>
+      </form>
+      ${renderError(error)}
+      <nav>${renderViewLink("all", "All books", view)} ${renderViewLink("unread", "Unread books", view)}</nav>
+      ${renderBooks(books, view, isEmpty)}`);
+}
+
+export interface EditPageData {
+  id: number;
+  view: View;
+  title: string;
+  author: string;
+  edition: string;
+  error?: string;
+}
+
+/** The page "Edit a book", with the book as stored or, after an error, as typed. */
+export function renderEditPage(data: EditPageData): string {
+  const { id, view, error } = data;
+  return renderFrame(`<h2>Edit a book</h2>
+      <form method="post" action="${bookUrl(id, "edit", view)}">
+        ${renderBookFields(data)}
+        <button type="submit">Save</button>
+        <a class="cancel" href="${viewUrl(view)}">Cancel</a>
+      </form>
+      ${renderError(error)}`);
+}
+
+/** The page that asks before a book is removed. */
+export function renderRemovePage(book: Book, view: View): string {
+  return renderFrame(`<h2>Remove this book?</h2>
+      <p class="book">
+        <span class="title">${escapeHtml(book.title)}</span>
+        <span class="author">${escapeHtml(book.author)}</span>
+        ${renderEdition(book)}
+      </p>
+      <p>This can't be undone.</p>
+      <form method="post" action="${bookUrl(book.id, "remove", view)}">
+        <button type="submit">Remove</button>
+        <a class="cancel" href="${viewUrl(view)}">Cancel</a>
+      </form>`);
+}
+
+/** The address of the page "Edit" or "Remove" of a book. It names the view, so that the user goes back to it. */
+function bookUrl(id: number, page: "edit" | "remove", view: View): string {
+  return `/books/${id}/${page}${view === "unread" ? "?show=unread" : ""}`;
+}
+
+function renderFrame(content: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -34,18 +85,24 @@ export function renderPage(data: PageData): string {
   <body>
     <main>
       <h1>Reading list</h1>
-      <form method="post" action="${addUrl(view)}">
-        <label>Title <input name="title" value="${escapeHtml(title)}" /></label>
-        <label>Author <input name="author" value="${escapeHtml(author)}" /></label>
-        <label>Edition (optional) <input name="edition" value="${escapeHtml(edition)}" /></label>
-        <button type="submit">Add</button>
-      </form>
-      ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ""}
-      <nav>${renderViewLink("all", "All books", view)} ${renderViewLink("unread", "Unread books", view)}</nav>
-      ${renderBooks(books, view, isEmpty)}
+      ${content}
     </main>
   </body>
 </html>`;
+}
+
+function renderBookFields(fields: { title: string; author: string; edition: string }): string {
+  return `<label>Title <input name="title" value="${escapeHtml(fields.title)}" /></label>
+        <label>Author <input name="author" value="${escapeHtml(fields.author)}" /></label>
+        <label>Edition (optional) <input name="edition" value="${escapeHtml(fields.edition)}" /></label>`;
+}
+
+function renderError(error: string | undefined): string {
+  return error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : "";
+}
+
+function renderEdition(book: Book): string {
+  return book.edition ? `<span class="edition">${escapeHtml(book.edition)}</span>` : "";
 }
 
 function renderViewLink(target: View, text: string, current: View): string {
@@ -74,13 +131,17 @@ function renderBook(book: Book, view: View): string {
         <div>
           <span class="title">${escapeHtml(book.title)}</span>
           <span class="author">${escapeHtml(book.author)}</span>
-          ${book.edition ? `<span class="edition">${escapeHtml(book.edition)}</span>` : ""}
+          ${renderEdition(book)}
           ${book.isRead ? `<span class="read">Read</span>` : ""}
         </div>
-        <form method="post" action="/books/${book.id}/${book.isRead ? "unread" : "read"}">
-          ${renderViewField(view)}
-          <button type="submit">${book.isRead ? "Mark as unread" : "Mark as read"}</button>
-        </form>
+        <div class="actions">
+          <form method="post" action="/books/${book.id}/${book.isRead ? "unread" : "read"}">
+            ${renderViewField(view)}
+            <button type="submit">${book.isRead ? "Mark as unread" : "Mark as read"}</button>
+          </form>
+          <a href="${bookUrl(book.id, "edit", view)}">Edit</a>
+          <a href="${bookUrl(book.id, "remove", view)}">Remove</a>
+        </div>
       </li>`;
 }
 
