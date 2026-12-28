@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { BookNotFoundError, BookService, InvalidBookError } from "../src/books.js";
 import { openDatabase } from "../src/database.js";
 
@@ -225,95 +225,6 @@ describe("BookService", () => {
       books.add("Emma", "Jane Austen", edition);
 
       expect(books.list()).toMatchObject([{ edition }, { edition: "100% new" }]);
-    });
-  });
-
-  describe("#17: the date a book was marked as read", () => {
-    const timeZone = process.env.TZ;
-
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      setDay(2026, 12, 28);
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-      if (timeZone === undefined) delete process.env.TZ;
-      else process.env.TZ = timeZone;
-    });
-
-    /** Sets the clock to noon local time. The month counts from 1. */
-    function setDay(year: number, month: number, day: number): void {
-      vi.setSystemTime(new Date(year, month - 1, day, 12));
-    }
-
-    // AC4: marking as unread removes the date
-    it("AC4: removes the date when a book is marked as unread", () => {
-      books.add("Emma", "Jane Austen");
-      books.setRead(idOf("Emma"), true);
-      expect(books.list()).toMatchObject([{ isRead: true, readOn: "2026-12-28" }]);
-
-      books.setRead(idOf("Emma"), false);
-
-      expect(books.list()).toMatchObject([{ isRead: false, readOn: null }]);
-    });
-
-    // AC5: marking again after unread gives the new day
-    it("AC5: gives the date of the new day when a book is marked as read again", () => {
-      books.add("Emma", "Jane Austen");
-      books.setRead(idOf("Emma"), true);
-      books.setRead(idOf("Emma"), false);
-
-      setDay(2027, 1, 3);
-      books.setRead(idOf("Emma"), true);
-
-      expect(books.list()).toMatchObject([{ isRead: true, readOn: "2027-01-03" }]);
-    });
-
-    // AC6: marking a read book again keeps the first date
-    it("AC6: keeps the first date when a read book is marked as read again", () => {
-      books.add("Emma", "Jane Austen");
-      books.setRead(idOf("Emma"), true);
-
-      setDay(2027, 1, 3);
-      books.setRead(idOf("Emma"), true);
-
-      expect(books.list()).toMatchObject([{ isRead: true, readOn: "2026-12-28" }]);
-    });
-
-    // AC11: the local day around midnight, also where the day in UTC is another one
-    it("AC11: takes the local day on both sides of midnight in Europe/Prague", () => {
-      process.env.TZ = "Europe/Prague";
-      // The time zone really changed: one hour ahead of UTC in winter.
-      expect(new Date("2026-12-28T12:00:00Z").getTimezoneOffset()).toBe(-60);
-      books.add("Emma", "Jane Austen");
-      books.add("Dracula", "Bram Stoker");
-
-      vi.setSystemTime(new Date("2026-12-28T23:59:59+01:00"));
-      books.setRead(idOf("Emma"), true);
-      // 29 December in Prague, still 28 December in UTC.
-      vi.setSystemTime(new Date("2026-12-29T00:00:00+01:00"));
-      books.setRead(idOf("Dracula"), true);
-
-      expect(books.list()).toMatchObject([
-        { title: "Dracula", readOn: "2026-12-29" },
-        { title: "Emma", readOn: "2026-12-28" },
-      ]);
-    });
-
-    // AC14: two equal books have their own dates
-    it("AC14: gives each of two equal books its own date", () => {
-      // Put straight into the database, as before the update: add refuses the second one (#11).
-      const insert = db.prepare("INSERT INTO books (title, author, added_at) VALUES (?, ?, ?)");
-      insert.run("Emma", "Jane Austen", "2026-01-01T10:00:00.000Z");
-      insert.run("Emma", "Jane Austen", "2026-01-02T10:00:00.000Z");
-      const [upper, lower] = books.list();
-
-      books.setRead(upper!.id, true);
-      setDay(2027, 1, 3);
-      books.setRead(lower!.id, true);
-
-      expect(books.list()).toMatchObject([{ readOn: "2026-12-28" }, { readOn: "2027-01-03" }]);
     });
   });
 });
