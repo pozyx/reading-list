@@ -73,8 +73,7 @@ it("AC10: shows the books of a database from before the read mark as unread", ()
   updated.close();
 });
 
-// paused #11: take out this skip when the build goes on
-describe.skip("#11: duplicate books and editions", () => {
+describe("#11: duplicate books and editions", () => {
   /** A database of version 0.3.1: "Emma" twice, the first one read, and then "Dracula". */
   function createDatabaseOf031(file: string): void {
     const old = openOldDatabase(file, ["001-create-books.sql", "002-add-is-read.sql"]);

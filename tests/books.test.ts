@@ -99,8 +99,7 @@ describe("BookService", () => {
     expect(books.list()).toMatchObject([{ title: "Emma", isRead: false }]);
   });
 
-  // paused #11: take out this skip when the build goes on
-  describe.skip("#11: duplicate books and editions", () => {
+  describe("#11: duplicate books and editions", () => {
     const alreadyListed =
       'This book is already on your list. If yours is another edition, enter it under "Edition".';
 
@@ -304,8 +303,10 @@ describe("BookService", () => {
 
     // AC14: two equal books have their own dates
     it("AC14: gives each of two equal books its own date", () => {
-      books.add("Emma", "Jane Austen");
-      books.add("Emma", "Jane Austen");
+      // Put straight into the database, as before the update: add refuses the second one (#11).
+      const insert = db.prepare("INSERT INTO books (title, author, added_at) VALUES (?, ?, ?)");
+      insert.run("Emma", "Jane Austen", "2026-01-01T10:00:00.000Z");
+      insert.run("Emma", "Jane Austen", "2026-01-02T10:00:00.000Z");
       const [upper, lower] = books.list();
 
       books.setRead(upper!.id, true);
