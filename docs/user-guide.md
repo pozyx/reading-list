@@ -33,7 +33,7 @@ The line above the list says how many books it shows, for example "12 books", or
 
 ## Mark a book as read
 
-Click **Mark as read** next to the book. It then has the word "Read" next to its title and author. If you do this in
+Click **Mark as read** next to the book (on a phone: below it). It then has the word "Read" next to its title and author. If you do this in
 **Unread books**, the book disappears from that list; you still find it in **All books**.
 
 Clicked the wrong one, or want to read a book again? Go to **All books** and click **Mark as unread**.

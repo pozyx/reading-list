@@ -25,6 +25,8 @@ Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading
   in "Unread books". With nothing to show, there is no number.
 - **What a book shows:** its title and author, its edition if it has one, the word "Read" if it's marked as read, a
   button to change that, and the links "Edit" and "Remove". The time it was added is stored, but not shown.
+- **On a narrow screen** (up to 30rem, a phone): the button and the links are below the book instead of next to it, so a
+  long title has the full width.
 - **Nothing to show:** without any books, both views say "No books yet. Add the first one." When all books are read,
   "Unread books" says "No unread books."
 

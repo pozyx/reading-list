@@ -29,6 +29,12 @@ Each book has a link "Remove". It opens a page "Remove this book?" that names th
 (when it has one), says "This can't be undone.", and has the button "Remove" and the link "Cancel". Only the button
 "Remove" on that page removes the book. Both lead back to the list.
 
+### On a narrow screen
+
+On a screen up to 30rem wide (a phone, 480px), the actions of a book ("Mark as read" or "Mark as unread", "Edit",
+"Remove") are below its title, author and edition, so a long title has the full width. On a wider screen they stay next
+to it. Added on the PR, at Martin's request.
+
 ### Back to the list
 
 After "Save", "Remove" or "Cancel", the user is back in the view they came from: "All books" or "Unread books".
@@ -108,6 +114,12 @@ edition", read; "Dracula" by Bram Stoker, read. The list shows them as "Dracula"
     unchanged and unread.
 15. **AC15:** Given the three books, when the address of "Edit" or "Remove" of a book with the id `abc` is opened, or
     such a form is sent, then the answer is "Book not found." (status 404).
+
+### On a narrow screen
+
+17. **AC17:** Given the three books and a book with a long title, when the list is shown 390px wide, then the actions of
+    each book are below its title, author and edition, the title uses the full width of the list, nothing overlaps and
+    nothing scrolls sideways. At 1000px the actions are next to the book, as before.
 
 ### Unchanged
 

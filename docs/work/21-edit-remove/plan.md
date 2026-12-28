@@ -51,6 +51,8 @@ Spec: [spec.md](spec.md). Written directly, without plan mode (unattended run).
      undone.", the button "Remove", the link "Cancel".
    - Everything a user typed goes through `escapeHtml`. A shared frame for all three pages.
    - `public/style.css`: the links in a list item next to the button, and the "Cancel" link next to "Save" or "Remove".
+   - On a screen up to 30rem wide (the same breakpoint as the add form), a list item becomes a column: the actions go
+     below the book (AC17, added on the PR).
 4. **Routes, in `src/app.ts`.** `GET` and `POST` `/books/:id/edit`, `GET` and `POST` `/books/:id/remove`, with 404 for
    `BookNotFoundError` and 400 with the edit page for `InvalidBookError`; 303 to `viewUrl(view)` after success. A
    missing edition in the form means none, as when adding.
@@ -72,25 +74,26 @@ Not touched: `migrations/` (none needed), `version` in `package.json`, which is 
 
 "Service" is `tests/books.test.ts`, "page" is `tests/app.test.ts`, in blocks named after #21.
 
-| AC   | Test (where)                                                                                                                                         |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC1  | "Edit" at "R.U.R." shows its three values; saving changes them, trimmed; still read, same place (page); `update` keeps `isRead`, `addedAt` (service) |
-| AC2  | Empty title, author of only spaces, both empty: 400, the message, the boxes keep what was typed, book unchanged (page, service)                      |
-| AC3  | Changing into "DRACULA" by "bram stoker": 400, message, boxes kept, unchanged; with "2nd edition" saved (page, service)                              |
-| AC4  | Only capital letters changed, and nothing changed: saved (service, page)                                                                             |
-| AC5  | "Edit" in "Unread books": the link carries the view; "Save" and "Cancel" lead back to `/?show=unread` (page)                                         |
-| AC6  | Two equal books put straight into the database: the newer saved unchanged, then with an edition; the other unchanged (service)                       |
-| AC7  | After a refusal, `GET` of the address it was sent to shows the stored book, no message (page)                                                        |
-| AC8  | HTML and quotes in a title on "Edit", "Remove" and in the box after an error: escaped (page)                                                         |
-| AC9  | Edition of only spaces and a form without the edition: none (page)                                                                                   |
-| AC10 | "Remove" at "R.U.R." shows the confirmation and removes nothing; the button removes it, "2 books" (page); `remove` (service)                         |
-| AC11 | "Remove" in "Unread books": "Cancel" and "Remove" lead back to `/?show=unread`, "No unread books." (page)                                            |
-| AC12 | Removing the only book: "No books yet"; adding it again: unread (page, service)                                                                      |
-| AC13 | Two equal books: removing the newer leaves the older (service)                                                                                       |
-| AC14 | Removed "Dracula", then "Persuasion" added: all six actions answer 404 "Book not found.", "Persuasion" unchanged (page, service)                     |
-| AC15 | Id `abc` on the four addresses: 404 (page)                                                                                                           |
-| AC16 | The existing tests pass unchanged; the list page still has the add form and mark buttons (page)                                                      |
-| —    | Opening "Edit" or "Remove" changes nothing (page, covered in AC1 and AC10)                                                                           |
+| AC   | Test (where)                                                                                                                                           |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AC1  | "Edit" at "R.U.R." shows its three values; saving changes them, trimmed; still read, same place (page); `update` keeps `isRead`, `addedAt` (service)   |
+| AC2  | Empty title, author of only spaces, both empty: 400, the message, the boxes keep what was typed, book unchanged (page, service)                        |
+| AC3  | Changing into "DRACULA" by "bram stoker": 400, message, boxes kept, unchanged; with "2nd edition" saved (page, service)                                |
+| AC4  | Only capital letters changed, and nothing changed: saved (service, page)                                                                               |
+| AC5  | "Edit" in "Unread books": the link carries the view; "Save" and "Cancel" lead back to `/?show=unread` (page)                                           |
+| AC6  | Two equal books put straight into the database: the newer saved unchanged, then with an edition; the other unchanged (service)                         |
+| AC7  | After a refusal, `GET` of the address it was sent to shows the stored book, no message (page)                                                          |
+| AC8  | HTML and quotes in a title on "Edit", "Remove" and in the box after an error: escaped (page)                                                           |
+| AC9  | Edition of only spaces and a form without the edition: none (page)                                                                                     |
+| AC10 | "Remove" at "R.U.R." shows the confirmation and removes nothing; the button removes it, "2 books" (page); `remove` (service)                           |
+| AC11 | "Remove" in "Unread books": "Cancel" and "Remove" lead back to `/?show=unread`, "No unread books." (page)                                              |
+| AC12 | Removing the only book: "No books yet"; adding it again: unread (page, service)                                                                        |
+| AC13 | Two equal books: removing the newer leaves the older (service)                                                                                         |
+| AC14 | Removed "Dracula", then "Persuasion" added: all six actions answer 404 "Book not found.", "Persuasion" unchanged (page, service)                       |
+| AC15 | Id `abc` on the four addresses: 404 (page)                                                                                                             |
+| AC17 | Browser only: the layout is CSS, which the tests (Supertest, no browser) can't see. At 390px and 1000px, with a control on the code before (verify.md) |
+| AC16 | The existing tests pass unchanged; the list page still has the add form and mark buttons (page)                                                        |
+| —    | Opening "Edit" or "Remove" changes nothing (page, covered in AC1 and AC10)                                                                             |
 
 ## Risks
 
