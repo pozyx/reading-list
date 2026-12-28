@@ -4,6 +4,7 @@ export interface Book {
   id: number;
   title: string;
   author: string;
+  edition: string;
   addedAt: string;
   isRead: boolean;
 }
@@ -28,6 +29,7 @@ export class BookService {
         id: Number(row.id),
         title: String(row.title),
         author: String(row.author),
+        edition: "",
         addedAt: String(row.added_at),
         isRead: row.is_read === 1,
       }));
@@ -45,7 +47,8 @@ export class BookService {
     if (changes === 0) throw new BookNotFoundError("Book not found.");
   }
 
-  add(title: string, author: string): void {
+  add(title: string, author: string, edition = ""): void {
+    if (edition !== "") throw new Error("Not implemented: the edition of a book");
     const cleanTitle = title.trim();
     const cleanAuthor = author.trim();
     if (!cleanTitle) throw new InvalidBookError("Please enter a title.");

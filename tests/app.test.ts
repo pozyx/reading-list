@@ -85,7 +85,7 @@ describe("the page", () => {
   }
 
   /** Submits the form at the top of the page with what the user typed. */
-  function addFrom(html: string, fields: { title: string; author?: string }) {
+  function addFrom(html: string, fields: { title: string; author?: string; edition?: string }) {
     const { form, action } = addForm(html);
     return request(app)
       .post(action)
@@ -95,6 +95,28 @@ describe("the page", () => {
 
   function markAsRead(title: string): void {
     books.setRead(books.list().find((book) => book.title === title)!.id, true);
+  }
+
+  function expectNoMessageAndEmptyForm(html: string): void {
+    expect(html).not.toContain("Please enter");
+    expect(html).not.toContain('role="alert"');
+    expect(html).toMatch(/<input name="title" value=""/);
+    expect(html).toMatch(/<input name="author" value=""/);
+  }
+
+  /**
+   * Sends the add form of this page, which is refused, and then opens the address it was sent to,
+   * following the redirect.
+   */
+  async function openAgain(
+    html: string,
+    fields: { title: string; author?: string; edition?: string },
+  ) {
+    const { action } = addForm(html);
+    await addFrom(html, fields).expect(400);
+    const response = await request(app).get(action).expect(302);
+    const location = response.headers.location!;
+    return { action, location, page: await open(location) };
   }
 
   it("says when there are no books", async () => {
@@ -352,25 +374,6 @@ describe("the page", () => {
   });
 
   describe("#5: opening the page again after a failed add", () => {
-    function expectNoMessageAndEmptyForm(html: string): void {
-      expect(html).not.toContain("Please enter");
-      expect(html).not.toContain('role="alert"');
-      expect(html).toMatch(/<input name="title" value=""/);
-      expect(html).toMatch(/<input name="author" value=""/);
-    }
-
-    /**
-     * Sends the add form of this page, which is refused, and then opens the address it was sent to,
-     * following the redirect.
-     */
-    async function openAgain(html: string, fields: { title: string; author?: string }) {
-      const { action } = addForm(html);
-      await addFrom(html, fields).expect(400);
-      const response = await request(app).get(action).expect(302);
-      const location = response.headers.location!;
-      return { action, location, page: await open(location) };
-    }
-
     function addEmmaAndDracula(): void {
       books.add("Emma", "Jane Austen");
       books.add("Dracula", "Bram Stoker");
@@ -599,6 +602,208 @@ describe("the page", () => {
       markAsRead("Emma");
 
       expect(count(await open("/?show=unread"))).toBeUndefined();
+    });
+  });
+
+  describe("#11: duplicate books and editions", () => {
+    /** The message, as it stands in the HTML. */
+    const alreadyListed =
+      "This book is already on your list. If yours is another edition, enter it under &quot;Edition&quot;.";
+    const anyEdition = 'class="edition"';
+
+    function edition(text: string): string {
+      return `<span class="edition">${text}</span>`;
+    }
+
+    /** The text of the error message, or undefined when the page shows none. */
+    function message(html: string): string | undefined {
+      return /<p[^>]*role="alert"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1];
+    }
+
+    /** What the add form holds, field by field, from left to right. */
+    function formValues(html: string): [string, string][] {
+      const inputs: string[] = addForm(html).form.match(/<input\b[^>]*>/g) ?? [];
+      return inputs
+        .filter((input) => !input.includes('type="hidden"'))
+        .map((input) => [/name="([^"]*)"/.exec(input)![1]!, /value="([^"]*)"/.exec(input)![1]!]);
+    }
+
+    function filledForm(title: string, author: string, typedEdition: string): [string, string][] {
+      return [
+        ["title", title],
+        ["author", author],
+        ["edition", typedEdition],
+      ];
+    }
+
+    const emptyForm = filledForm("", "", "");
+    const emma = { title: "Emma", author: "Jane Austen" };
+
+    // AC1: the edition is shown at the book, after the author, and the form is empty again
+    it("AC1: shows the edition of an added book and empties all three fields", async () => {
+      const start = await open("/");
+      expect(start).toMatch(/<label>\s*Edition \(optional\)\s*<input name="edition"/);
+
+      const response = await addFrom(start, { ...emma, edition: "2nd edition" }).expect(303);
+
+      const page = await open(response.headers.location!);
+      expect(item(page, "Emma")).toMatch(
+        /<span class="author">Jane Austen<\/span>\s*<span class="edition">2nd edition<\/span>/,
+      );
+      expect(formValues(page)).toEqual(emptyForm);
+      expect(item(await open("/?show=unread"), "Emma")).toContain(edition("2nd edition"));
+    });
+
+    // AC2: no edition, or only spaces
+    it.each(["", "   "])("AC2: shows no edition for a book added with %j", async (typed) => {
+      const response = await addFrom(await open("/"), { ...emma, edition: typed }).expect(303);
+
+      const page = await open(response.headers.location!);
+      expect(item(page, "Emma")).toContain("Jane Austen");
+      expect(item(page, "Emma")).not.toContain(anyEdition);
+    });
+
+    // AC3: status 400 and the message
+    it("AC3: says that the book is already on the list", async () => {
+      books.add("Emma", "Jane Austen");
+
+      const response = await addFrom(await open("/"), { ...emma, edition: "" }).expect(400);
+
+      expect(message(response.text)).toBe(alreadyListed);
+      expect(titles(response.text)).toEqual(["Emma"]);
+      expect(books.list()).toHaveLength(1);
+    });
+
+    // AC4: the form keeps what was typed
+    it("AC4: keeps all three fields when the same edition is refused", async () => {
+      books.add("Emma", "Jane Austen", "2nd edition");
+
+      const response = await addFrom(await open("/"), {
+        ...emma,
+        edition: "2nd edition",
+      }).expect(400);
+
+      expect(message(response.text)).toBe(alreadyListed);
+      expect(formValues(response.text)).toEqual(filledForm("Emma", "Jane Austen", "2nd edition"));
+      expect(books.list()).toHaveLength(1);
+    });
+
+    // AC5: another edition, the newest on top
+    it("AC5: lists another edition on top, each with its own edition", async () => {
+      books.add("Emma", "Jane Austen", "2nd edition");
+
+      await addFrom(await open("/"), { ...emma, edition: "3rd edition" }).expect(303);
+
+      const listed = items(await open("/"));
+      expect(listed).toHaveLength(2);
+      expect(listed[0]).toContain(edition("3rd edition"));
+      expect(listed[1]).toContain(edition("2nd edition"));
+    });
+
+    // AC11: a read book is refused in "Unread books" too
+    it.each(["", "2nd edition"])(
+      "AC11: refuses a read book with the edition %j in the unread view",
+      async (typed) => {
+        books.add("Emma", "Jane Austen", typed);
+        books.add("Dracula", "Bram Stoker");
+        markAsRead("Emma");
+
+        const response = await addFrom(await open("/?show=unread"), {
+          ...emma,
+          edition: typed,
+        }).expect(400);
+
+        expect(message(response.text)).toBe(alreadyListed);
+        expectCurrentView(response.text, "Unread books");
+        expect(titles(response.text)).toEqual(["Dracula"]);
+        expect(books.list()).toHaveLength(2);
+      },
+    );
+
+    // AC13: a missing author is reported first
+    it("AC13: reports only the missing author and keeps the title and the edition", async () => {
+      books.add("Emma", "Jane Austen");
+
+      const response = await addFrom(await open("/"), {
+        title: "Emma",
+        author: "",
+        edition: "2nd edition",
+      }).expect(400);
+
+      expect(message(response.text)).toBe("Please enter an author.");
+      expect(formValues(response.text)).toEqual(filledForm("Emma", "", "2nd edition"));
+    });
+
+    // AC17: HTML in an edition is plain text
+    it("AC17: shows HTML in an edition as text, in the list and in the form", async () => {
+      books.add("Emma", "Jane Austen", "<b>2nd</b>");
+
+      const page = await open("/");
+      expect(item(page, "Emma")).toContain(edition("&lt;b&gt;2nd&lt;/b&gt;"));
+      expect(page).not.toContain("<b>2nd</b>");
+
+      const response = await addFrom(page, { ...emma, edition: "<b>2nd</b>" }).expect(400);
+      expect(formValues(response.text)).toEqual(
+        filledForm("Emma", "Jane Austen", "&lt;b&gt;2nd&lt;/b&gt;"),
+      );
+      expect(response.text).not.toContain("<b>2nd</b>");
+    });
+
+    // AC19: a page from before the update has no edition field
+    it("AC19: adds a book from a form without the edition field", async () => {
+      await request(app).post("/books").type("form").send(emma).expect(303);
+
+      const page = await open("/");
+      expect(titles(page)).toEqual(["Emma"]);
+      expect(item(page, "Emma")).not.toContain(anyEdition);
+    });
+
+    // AC20: a read book still shows its edition
+    it("AC20: shows the edition of a book that is marked as read", async () => {
+      books.add("Emma", "Jane Austen", "2nd edition");
+
+      const response = await click(await open("/"), "Emma", "Mark as read").expect(303);
+
+      const page = await open(response.headers.location!);
+      expect(item(page, "Emma")).toContain(readMark);
+      expect(item(page, "Emma")).toContain(edition("2nd edition"));
+    });
+
+    // AC21: opening the address again after a refusal
+    it("AC21: shows the unread view without the message after a refusal", async () => {
+      books.add("Emma", "Jane Austen");
+
+      const { page } = await openAgain(await open("/?show=unread"), { ...emma, edition: "" });
+
+      expectCurrentView(page, "Unread books");
+      expectNoMessageAndEmptyForm(page);
+      expect(formValues(page)).toEqual(emptyForm);
+      expect(books.list()).toHaveLength(1);
+    });
+
+    // Edge case: quotes in an edition
+    it("refuses an edition with quotes again and shows it as typed", async () => {
+      const fields = { ...emma, edition: `the "red" one's` };
+      await addFrom(await open("/"), fields).expect(303);
+
+      const response = await addFrom(await open("/"), fields).expect(400);
+
+      expect(message(response.text)).toBe(alreadyListed);
+      expect(formValues(response.text)).toEqual(
+        filledForm("Emma", "Jane Austen", "the &quot;red&quot; one&#39;s"),
+      );
+    });
+
+    // Edge case: "Add" clicked twice, or two people adding the same book
+    it("adds a book only once when it is sent twice at the same time", async () => {
+      const page = await open("/");
+
+      const responses = await Promise.all([addFrom(page, emma), addFrom(page, emma)]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([303, 400]);
+      const refused = responses.find((response) => response.status === 400)!;
+      expect(message(refused.text)).toBe(alreadyListed);
+      expect(books.list()).toHaveLength(1);
     });
   });
 });
