@@ -8,7 +8,10 @@ export function createApp(books: BookService): Express {
   app.use(express.static(join(import.meta.dirname, "..", "public")));
   app.use(express.urlencoded({ extended: false }));
 
-  function page(view: View, form: Pick<PageData, "error" | "title" | "author"> = {}): string {
+  function page(
+    view: View,
+    form: Pick<PageData, "error" | "title" | "author" | "edition"> = {},
+  ): string {
     return renderPage({ books: books.list(view), view, isEmpty: books.isEmpty(), ...form });
   }
 
@@ -25,12 +28,14 @@ export function createApp(books: BookService): Express {
     const view = toView(request.query.show);
     const title = String(request.body?.title ?? "");
     const author = String(request.body?.author ?? "");
+    // A page left open during the update to editions doesn't send one.
+    const edition = String(request.body?.edition ?? "");
     try {
-      books.add(title, author);
+      books.add(title, author, edition);
       response.redirect(303, viewUrl(view));
     } catch (error) {
       if (!(error instanceof InvalidBookError)) throw error;
-      response.status(400).send(page(view, { error: error.message, title, author }));
+      response.status(400).send(page(view, { error: error.message, title, author, edition }));
     }
   });
 
