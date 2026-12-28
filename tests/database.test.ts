@@ -131,3 +131,44 @@ describe("#11: duplicate books and editions", () => {
     second.close();
   });
 });
+
+// The undo of #17: version 0.4.0 kept the day a book was read, the app no longer does
+it("removes the read dates of version 0.4.0 and keeps everything else", () => {
+  const file = join(folder, "test.db");
+  const old = openOldDatabase(file, [
+    "001-create-books.sql",
+    "002-add-is-read.sql",
+    "003-add-edition.sql",
+    "004-add-read-on.sql",
+  ]);
+  const insert = old.prepare(
+    "INSERT INTO books (title, author, edition, added_at, is_read, read_on) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  insert.run("Emma", "Jane Austen", "2nd edition", "2026-01-01T10:00:00.000Z", 1, "2026-12-28");
+  insert.run("Dracula", "Bram Stoker", "", "2026-01-02T10:00:00.000Z", 0, null);
+  old.close();
+
+  const updated = openDatabase(file);
+
+  const columns = updated.prepare("PRAGMA table_info(books)").all();
+  expect(columns.map((column) => column.name)).not.toContain("read_on");
+  expect(new BookService(updated).list()).toEqual([
+    {
+      id: 2,
+      title: "Dracula",
+      author: "Bram Stoker",
+      edition: "",
+      addedAt: "2026-01-02T10:00:00.000Z",
+      isRead: false,
+    },
+    {
+      id: 1,
+      title: "Emma",
+      author: "Jane Austen",
+      edition: "2nd edition",
+      addedAt: "2026-01-01T10:00:00.000Z",
+      isRead: true,
+    },
+  ]);
+  updated.close();
+});
