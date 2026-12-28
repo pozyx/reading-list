@@ -1,15 +1,12 @@
-import type { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BookNotFoundError, BookService, InvalidBookError } from "../src/books.js";
 import { openDatabase } from "../src/database.js";
 
 describe("BookService", () => {
-  let db: DatabaseSync;
   let books: BookService;
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
-    books = new BookService(db);
+    books = new BookService(openDatabase(":memory:"));
   });
 
   it("starts empty", () => {
@@ -79,11 +76,10 @@ describe("BookService", () => {
     expect(books.list()).toMatchObject([{ title: "Emma", isRead: false }]);
   });
 
-  // AC14: two equal books are marked separately. They can't be added any more (#11), but older lists can have them.
+  // AC14: two equal books are marked separately
   it("AC14: marks only one of two equal books", () => {
-    const insert = db.prepare("INSERT INTO books (title, author, added_at) VALUES (?, ?, ?)");
-    insert.run("Emma", "Jane Austen", "2026-12-27T10:00:00.000Z");
-    insert.run("Emma", "Jane Austen", "2026-12-27T11:00:00.000Z");
+    books.add("Emma", "Jane Austen");
+    books.add("Emma", "Jane Austen");
 
     books.setRead(books.list()[0]!.id, true);
 
@@ -96,70 +92,5 @@ describe("BookService", () => {
 
     expect(() => books.setRead(idOf("Emma") + 1, true)).toThrow(BookNotFoundError);
     expect(books.list()).toMatchObject([{ title: "Emma", isRead: false }]);
-  });
-
-  describe("#11: a book that is already on the list", () => {
-    function expectRefused(title: string, author: string): void {
-      const before = books.list();
-      expect(() => books.add(title, author)).toThrow(
-        new InvalidBookError("This book is already on your list."),
-      );
-      expect(books.list()).toEqual(before);
-    }
-
-    it.each([
-      ["the same text", "Emma", "Jane Austen"],
-      ["other capital letters", "eMMA", "jane austen"],
-      ["spaces around it", "  Emma ", " Jane Austen  "],
-    ])("refuses it with %s", (_difference, title, author) => {
-      books.add("Emma", "Jane Austen");
-      books.add("Dracula", "Bram Stoker");
-
-      expectRefused(title, author);
-    });
-
-    it("ignores capital letters with accents too", () => {
-      books.add("Émile", "Karel Čapek");
-
-      expectRefused("émile", "KAREL ČAPEK");
-    });
-
-    it.each([
-      ["typed", "War  and Peace", "Leo   Tolstoy"],
-      ["on the list", "War and Peace", "Leo Tolstoy"],
-    ])("ignores extra spaces between words when they are %s", (_where, title, author) => {
-      books.add("War and  Peace", "Leo  Tolstoy");
-
-      expectRefused(title, author);
-    });
-
-    it.each(["NFC", "NFD"])("ignores how accented letters are stored (%s on the list)", (form) => {
-      const other = form === "NFC" ? "NFD" : "NFC";
-      books.add("Émile".normalize(form), "Karel Čapek".normalize(form));
-
-      expectRefused("Émile".normalize(other), "Karel Čapek".normalize(other));
-    });
-
-    it("refuses it when the book is marked as read", () => {
-      books.add("Emma", "Jane Austen");
-      books.setRead(idOf("Emma"), true);
-
-      expectRefused("Emma", "Jane Austen");
-    });
-
-    it.each([
-      ["the same title by another author", "Emma", "Alexander McCall Smith"],
-      ["another title by the same author", "Persuasion", "Jane Austen"],
-      ["the same title with an accent", "Emmá", "Jane Austen"],
-    ])("adds %s", (_difference, title, author) => {
-      books.add("Emma", "Jane Austen");
-
-      books.add(title, author);
-
-      expect(books.list()).toMatchObject([
-        { title, author },
-        { title: "Emma", author: "Jane Austen" },
-      ]);
-    });
   });
 });

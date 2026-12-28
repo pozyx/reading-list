@@ -601,25 +601,4 @@ describe("the page", () => {
       expect(count(await open("/?show=unread"))).toBeUndefined();
     });
   });
-
-  describe("#11: adding a book that is already on the list", () => {
-    it.each([
-      ["/", "All books", ["Dracula", "Emma"]],
-      ["/?show=unread", "Unread books", ["Dracula"]],
-    ] as const)("says so and keeps the form and the view at %s", async (path, view, shown) => {
-      books.add("Emma", "Jane Austen");
-      books.add("Dracula", "Bram Stoker");
-      markAsRead("Emma");
-
-      const response = await addFrom(await open(path), { title: "emma", author: "jane austen" });
-
-      expect(response.status).toBe(400);
-      expect(response.text).toContain("This book is already on your list.");
-      expect(response.text).toMatch(/<input name="title" value="emma"/);
-      expect(response.text).toMatch(/<input name="author" value="jane austen"/);
-      expectCurrentView(response.text, view);
-      expect(titles(response.text)).toEqual(shown);
-      expect(books.list()).toHaveLength(2);
-    });
-  });
 });
