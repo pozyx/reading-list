@@ -1,6 +1,6 @@
 # Reading list
 
-A small web app for the books you want to read. You add a book with its title and author, and the newest one is on top.
+A small web app for the books you want to read. You add a book with its title, author and edition, and the newest one is on top.
 
 ## Run it
 
