@@ -9,10 +9,16 @@ are in [features.md](features.md).) How to install and start it is in the [READM
 
 1. Open the app in your browser, usually at <http://localhost:3000>.
 2. Type the book's title in **Title** and its author in **Author**.
-3. Click **Add**.
+3. If you want, type which edition it is in **Edition (optional)**, in your own words, such as "2nd edition" or "translated
+   by Jan Novák". The list shows it after the author.
+4. Click **Add**.
 
 The book appears at the top of the list. If something is missing, the page says "Please enter a title." or "Please enter
 an author." What you typed stays in the form, so fill in the rest and click **Add** again.
+
+Each book can be on the list only once. If it's already there, the page says "This book is already on your list. If yours
+is another edition, enter it under "Edition"." Can't see it? You may be in **Unread books** and have read it already: look
+in **All books**. If you have another edition, type it in **Edition (optional)** and click **Add** again.
 
 ## See your books
 
