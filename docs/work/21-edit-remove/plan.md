@@ -91,8 +91,8 @@ Not touched: `migrations/` (none needed), `version` in `package.json`, which is 
 | AC13 | Two equal books: removing the newer leaves the older (service)                                                                                         |
 | AC14 | Removed "Dracula", then "Persuasion" added: all six actions answer 404 "Book not found.", "Persuasion" unchanged (page, service)                       |
 | AC15 | Id `abc` on the four addresses: 404 (page)                                                                                                             |
-| AC17 | Browser only: the layout is CSS, which the tests (Supertest, no browser) can't see. At 390px and 1000px, with a control on the code before (verify.md) |
 | AC16 | The existing tests pass unchanged; the list page still has the add form and mark buttons (page)                                                        |
+| AC17 | Browser only: the layout is CSS, which the tests (Supertest, no browser) can't see. At 390px and 1000px, with a control on the code before (verify.md) |
 | —    | Opening "Edit" or "Remove" changes nothing (page, covered in AC1 and AC10)                                                                             |
 
 ## Risks
