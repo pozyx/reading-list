@@ -1,6 +1,6 @@
 # Verify: Refuse duplicate books, but allow other editions (#11)
 
-Status: draft
+Status: approved by Martin on 2026-12-28 (in chat)
 Spec: [spec.md](spec.md), plan: [plan.md](plan.md). Verified on commit `25b501c`, 2026-12-28.
 
 ## Build and tests
