@@ -24,8 +24,8 @@ function migrate(db: DatabaseSync): void {
   const files = readdirSync(migrationsFolder)
     .filter((file) => file.endsWith(".sql"))
     .sort();
-  for (const file of files) {
-    if (done.has(file)) continue;
+  const missing = files.filter((file) => !done.has(file));
+  for (const file of missing) {
     db.exec("BEGIN");
     try {
       db.exec(readFileSync(join(migrationsFolder, file), "utf8"));
@@ -36,4 +36,8 @@ function migrate(db: DatabaseSync): void {
       throw error;
     }
   }
+
+  // Data that a migration deleted can stay in the unused space of the file. VACUUM clears it, and can't run in a
+  // transaction, so not in a migration either.
+  if (missing.length > 0) db.exec("VACUUM");
 }

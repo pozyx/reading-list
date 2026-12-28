@@ -15,35 +15,30 @@ accounts or a login.
 
 ## The list
 
-Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading-list/issues/8),
-[#17](work/17-read-date/spec.md) and [#11](work/11-duplicate-books/spec.md).
+Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading-list/issues/8) and
+[#11](work/11-duplicate-books/spec.md).
 
 - **Two views:** "All books" shows every book, "Unread books" only those not marked as read. Links between the form and
   the list switch between them, and the page shows which one is current. The app opens with "All books".
 - **Order:** the book added last is on top, in both views.
 - **Number of books:** above the list, each view says how many books it shows: "12 books" in "All books", "3 unread books"
   in "Unread books". With nothing to show, there is no number.
-- **What a book shows:** its title and author, its edition if it has one, "Read on" and the date if it's marked as read
-  (only "Read" when no date is known), and a button to change that. The time it was added is stored, but not shown.
+- **What a book shows:** its title and author, its edition if it has one, the word "Read" if it's marked as read, and a
+  button to change that. The time it was added is stored, but not shown.
 - **Nothing to show:** without any books, both views say "No books yet. Add the first one." When all books are read,
   "Unread books" says "No unread books."
 - **No editing or removing:** after adding, only the read mark of a book can be changed.
 
 ## Read and unread
 
-Shaped by [#3](work/3-read-books/spec.md) and [#17](work/17-read-date/spec.md).
+Shaped by [#3](work/3-read-books/spec.md).
 
 - **Marking:** "Mark as read" and "Mark as unread" change one book, without a question to confirm it. The user stays in
   the view they were in, so a book marked as read in "Unread books" disappears from there.
 - **New books** are unread.
-- **The date:** the day on which the book was marked as read, by the clock and time zone of the computer the app runs on,
-  for example "Read on 28 Dec 2026". The month is always one of Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec.
-  Once set, the date stays, also when that time zone changes. The time of day isn't stored.
-- **Marking as unread** removes the date. Marking the book as read again gives it the date of that day.
-- **Marking again:** marking a book as read that is already read changes nothing, not even the date, and is no error.
-  The same goes for unread.
+- **Marking again:** marking a book as read that is already read changes nothing and is no error. The same goes for unread.
 - **A book that doesn't exist:** the answer is "Book not found." (status 404).
-- **No date known:** a book marked as read before the app kept the date says only "Read".
+- **Not recorded:** when a book was read.
 
 ## Adding a book
 
@@ -69,5 +64,5 @@ Shaped by [#5](work/5-reload-error/spec.md) and [#11](work/11-duplicate-books/sp
 
 - **Storage:** books are kept in one database file and are still there after a restart.
 - **Updates:** at its start, the app brings an older database up to date by itself. Books from before the read mark existed
-  are unread. Books marked as read before the app kept the date stay read, without a date. Books from before the edition
-  existed have none; duplicates among them stay on the list.
+  are unread. Books from before the edition existed have none; duplicates among them stay on the list.
+  The dates on which books were read, which only version 0.4.0 kept, are deleted; those books stay read.
