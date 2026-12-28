@@ -27,7 +27,6 @@
   "github": {
     "rulesetId": 30620725,
     "ciCheck": "build-and-test",
-    "reviewCheck": "claude-review",
-    "requiredApprovals": 1
+    "reviewCheck": "claude-review"
   }
 }
