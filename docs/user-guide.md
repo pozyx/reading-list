@@ -16,9 +16,9 @@ are in [features.md](features.md).) How to install and start it is in the [READM
 The book appears at the top of the list. If something is missing, the page says "Please enter a title." or "Please enter
 an author." What you typed stays in the form, so fill in the rest and click **Add** again.
 
-Each book can be on the list only once. If it's already there, the page says "This book is already on your list. If yours
-is another edition, enter it under "Edition"." Can't see it? You may be in **Unread books** and have read it already: look
-in **All books**. If you have another edition, type it in **Edition (optional)** and click **Add** again.
+You can't add the same edition of a book twice. If it's already there, the page says "This book is already on your list.
+If yours is another edition, enter it under "Edition"." Can't see it? You may be in **Unread books** and have read it
+already: look in **All books**. If you have another edition, type it in **Edition (optional)** and click **Add** again.
 
 ## See your books
 
