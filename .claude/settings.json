@@ -1,13 +1,4 @@
 {
-  "enabledPlugins": {
-    "sdlc@ai-sdlc": true
-  },
-  "extraKnownMarketplaces": {
-    "ai-sdlc": {
-      "source": { "source": "github", "repo": "pozyx/ai-sdlc-plugin" }
-    }
-  },
-  "plansDirectory": "docs/work/.plans",
   "permissions": {
     "allow": [
       "Bash(git status *)",
@@ -25,9 +16,6 @@
       "Bash(gh repo view *)",
       "Bash(gh repo list *)",
       "Bash(gh run rerun --job *)",
-      "Bash(sdlc-pr-status *)",
-      "Bash(sdlc-retro-gather)",
-      "Bash(sdlc-retro-gather *)",
       "Bash(npm run typecheck)",
       "Bash(npm run typecheck *)",
       "Bash(npm run build)",
