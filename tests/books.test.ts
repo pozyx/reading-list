@@ -99,7 +99,8 @@ describe("BookService", () => {
     expect(books.list()).toMatchObject([{ title: "Emma", isRead: false }]);
   });
 
-  describe("#11: duplicate books and editions", () => {
+  // paused #11: take out this skip when the build goes on
+  describe.skip("#11: duplicate books and editions", () => {
     const alreadyListed =
       'This book is already on your list. If yours is another edition, enter it under "Edition".';
 

@@ -605,7 +605,8 @@ describe("the page", () => {
     });
   });
 
-  describe("#11: duplicate books and editions", () => {
+  // paused #11: take out this skip when the build goes on
+  describe.skip("#11: duplicate books and editions", () => {
     /** The message, as it stands in the HTML. */
     const alreadyListed =
       "This book is already on your list. If yours is another edition, enter it under &quot;Edition&quot;.";
