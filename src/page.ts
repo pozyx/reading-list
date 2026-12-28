@@ -72,13 +72,22 @@ function renderBook(book: Book, view: View): string {
         <div>
           <span class="title">${escapeHtml(book.title)}</span>
           <span class="author">${escapeHtml(book.author)}</span>
-          ${book.isRead ? `<span class="read">Read</span>` : ""}
+          ${book.isRead ? `<span class="read">${readText(book.readOn)}</span>` : ""}
         </div>
         <form method="post" action="/books/${book.id}/${book.isRead ? "unread" : "read"}">
           ${renderViewField(view)}
           <button type="submit">${book.isRead ? "Mark as unread" : "Mark as read"}</button>
         </form>
       </li>`;
+}
+
+const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
+/** What a read book says, such as "Read on 28 Dec 2026", or "Read" when no date is known. */
+function readText(readOn: string | null): string {
+  if (readOn === null) return "Read";
+  const [year, month, day] = readOn.split("-").map(Number);
+  return `Read on ${day} ${months[month! - 1]} ${year}`;
 }
 
 function escapeHtml(text: string): string {
