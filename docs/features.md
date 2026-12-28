@@ -15,7 +15,7 @@ accounts or a login.
 
 ## The list
 
-Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading-list/issues/8) and
+Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading-list/issues/8),
 [#11](work/11-duplicate-books/spec.md) and [#21](work/21-edit-remove/spec.md).
 
 - **Two views:** "All books" shows every book, "Unread books" only those not marked as read. Links between the form and
