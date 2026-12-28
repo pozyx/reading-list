@@ -1184,3 +1184,43 @@ describe("the page", () => {
     });
   });
 });
+
+describe("#28: the title in the browser tab", () => {
+  let books: BookService;
+  let app: ReturnType<typeof createApp>;
+
+  beforeEach(() => {
+    books = new BookService(openDatabase(":memory:"));
+    app = createApp(books);
+    books.add("Emma", "Jane Austen");
+  });
+
+  function tabTitle(html: string): string | undefined {
+    return /<title>([\s\S]*?)<\/title>/.exec(html)?.[1];
+  }
+
+  const id = () => books.list()[0]!.id;
+
+  it("says only the name of the app on the list", async () => {
+    for (const path of ["/", "/?show=unread"]) {
+      expect(tabTitle((await request(app).get(path).expect(200)).text)).toBe("Reading list");
+    }
+  });
+
+  it("names the page for correcting a book, also after an error", async () => {
+    const page = await request(app).get(`/books/${id()}/edit`).expect(200);
+    expect(tabTitle(page.text)).toBe("Edit a book - Reading list");
+
+    const refused = await request(app)
+      .post(`/books/${id()}/edit`)
+      .type("form")
+      .send({ title: "", author: "Jane Austen" })
+      .expect(400);
+    expect(tabTitle(refused.text)).toBe("Edit a book - Reading list");
+  });
+
+  it("names the page for removing a book", async () => {
+    const page = await request(app).get(`/books/${id()}/remove`).expect(200);
+    expect(tabTitle(page.text)).toBe("Remove this book? - Reading list");
+  });
+});

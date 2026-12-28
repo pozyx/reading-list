@@ -44,18 +44,22 @@ export interface EditPageData {
 /** The page "Edit a book", with the book as stored or, after an error, as typed. */
 export function renderEditPage(data: EditPageData): string {
   const { id, view, error } = data;
-  return renderFrame(`<h2>Edit a book</h2>
+  return renderFrame(
+    `<h2>Edit a book</h2>
       <form method="post" action="${bookUrl(id, "edit", view)}">
         ${renderBookFields(data)}
         <button type="submit">Save</button>
         <a class="cancel" href="${viewUrl(view)}">Cancel</a>
       </form>
-      ${renderError(error)}`);
+      ${renderError(error)}`,
+    "Edit a book",
+  );
 }
 
 /** The page that asks before a book is removed. */
 export function renderRemovePage(book: Book, view: View): string {
-  return renderFrame(`<h2>Remove this book?</h2>
+  return renderFrame(
+    `<h2>Remove this book?</h2>
       <p class="book">
         <span class="title">${escapeHtml(book.title)}</span>
         <span class="author">${escapeHtml(book.author)}</span>
@@ -65,7 +69,9 @@ export function renderRemovePage(book: Book, view: View): string {
       <form method="post" action="${bookUrl(book.id, "remove", view)}">
         <button type="submit">Remove</button>
         <a class="cancel" href="${viewUrl(view)}">Cancel</a>
-      </form>`);
+      </form>`,
+    "Remove this book?",
+  );
 }
 
 /** The address of the page "Edit" or "Remove" of a book. It names the view, so that the user goes back to it. */
@@ -73,13 +79,14 @@ function bookUrl(id: number, page: "edit" | "remove", view: View): string {
   return `/books/${id}/${page}${view === "unread" ? "?show=unread" : ""}`;
 }
 
-function renderFrame(content: string): string {
+/** The whole HTML document. The page's own name, if it has one, goes before the app's in the browser tab. */
+function renderFrame(content: string, pageName?: string): string {
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Reading list</title>
+    <title>${pageName ? `${pageName} - ` : ""}Reading list</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
