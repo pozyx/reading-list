@@ -31,11 +31,22 @@ The line above the list says how many books it shows, for example "12 books", or
   books."
 - Click **All books** to see every book again. The app always opens with this view.
 
-You can't edit or remove a book yet, so check the spelling before you click **Add**.
-
 ## Mark a book as read
 
 Click **Mark as read** next to the book. It then has the word "Read" next to its title and author. If you do this in
 **Unread books**, the book disappears from that list; you still find it in **All books**.
 
 Clicked the wrong one, or want to read a book again? Go to **All books** and click **Mark as unread**.
+
+## Correct a book
+
+Made a typing mistake? Click **Edit** next to the book. Change its title, author or edition and click **Save**. The book
+keeps its place in the list and its read mark. **Cancel** takes you back without a change.
+
+The same rules as for adding apply: title and author are needed, and you can't turn a book into one that is already on
+your list. Then the page says what is wrong and keeps what you typed.
+
+## Remove a book
+
+Click **Remove** next to the book. The app asks first and names the book; click **Remove** there to remove it, or
+**Cancel** to keep it. A removed book can't be brought back, but you can add it again.

@@ -28,14 +28,16 @@ export class BookService {
         `SELECT id, title, author, edition, added_at, is_read FROM books ${filter} ORDER BY id DESC`,
       )
       .all()
-      .map((row) => ({
-        id: Number(row.id),
-        title: String(row.title),
-        author: String(row.author),
-        edition: String(row.edition),
-        addedAt: String(row.added_at),
-        isRead: row.is_read === 1,
-      }));
+      .map(toBook);
+  }
+
+  /** One book; throws `BookNotFoundError` when there is no book with this id. */
+  get(id: number): Book {
+    const row = this.db
+      .prepare("SELECT id, title, author, edition, added_at, is_read FROM books WHERE id = ?")
+      .get(id);
+    if (row === undefined) throw new BookNotFoundError("Book not found.");
+    return toBook(row);
   }
 
   /** Whether there are no books at all, read or unread. */
@@ -51,44 +53,72 @@ export class BookService {
   }
 
   add(title: string, author: string, edition = ""): void {
-    const cleanTitle = title.trim();
-    const cleanAuthor = author.trim();
-    const cleanEdition = edition.trim();
-    if (!cleanTitle) throw new InvalidBookError("Please enter a title.");
-    if (!cleanAuthor) throw new InvalidBookError("Please enter an author.");
-    if (this.has(cleanTitle, cleanAuthor, cleanEdition)) {
+    const book = this.check(title, author, edition);
+    this.db
+      .prepare("INSERT INTO books (title, author, edition, added_at) VALUES (?, ?, ?, ?)")
+      .run(book.title, book.author, book.edition, new Date().toISOString());
+  }
+
+  /** Corrects the title, author and edition of a book, by the rules of adding one. Its read mark and place stay. */
+  update(id: number, title: string, author: string, edition = ""): void {
+    // A book that is gone can't be corrected, whatever was typed.
+    const current = this.get(id);
+    const book = this.check(title, author, edition, current);
+    this.db
+      .prepare("UPDATE books SET title = ?, author = ?, edition = ? WHERE id = ?")
+      .run(book.title, book.author, book.edition, id);
+  }
+
+  remove(id: number): void {
+    const { changes } = this.db.prepare("DELETE FROM books WHERE id = ?").run(id);
+    if (changes === 0) throw new BookNotFoundError("Book not found.");
+  }
+
+  /**
+   * The texts without the spaces around them, after the rules of a book on the list. A book being corrected is
+   * compared only with the other books, and one that stays the same book is never refused: duplicates from before #11
+   * can still be saved.
+   */
+  private check(title: string, author: string, edition: string, current?: Book): BookText {
+    const clean = { title: title.trim(), author: author.trim(), edition: edition.trim() };
+    if (!clean.title) throw new InvalidBookError("Please enter a title.");
+    if (!clean.author) throw new InvalidBookError("Please enter an author.");
+    if (current && isSameBook(current, clean)) return clean;
+    if (this.has(clean, current?.id)) {
       throw new InvalidBookError(
         'This book is already on your list. If yours is another edition, enter it under "Edition".',
       );
     }
-
-    this.db
-      .prepare("INSERT INTO books (title, author, edition, added_at) VALUES (?, ?, ?, ?)")
-      .run(cleanTitle, cleanAuthor, cleanEdition, new Date().toISOString());
+    return clean;
   }
 
-  get(_id: number): Book {
-    throw new Error("Not implemented");
-  }
-
-  update(_id: number, _title: string, _author: string, _edition = ""): void {
-    throw new Error("Not implemented");
-  }
-
-  remove(_id: number): void {
-    throw new Error("Not implemented");
-  }
-
-  /** Whether this edition of the book is on the list, read or unread. */
-  private has(title: string, author: string, edition: string): boolean {
+  /** Whether this edition of the book is on the list, read or unread, leaving out the book `exceptId`. */
+  private has(book: BookText, exceptId?: number): boolean {
     // Compared here because SQLite ignores case only for the letters A to Z, not for "Č" or "É".
-    return this.list().some(
-      (book) =>
-        isSameText(book.title, title) &&
-        isSameText(book.author, author) &&
-        isSameText(book.edition, edition),
-    );
+    return this.list().some((other) => other.id !== exceptId && isSameBook(other, book));
   }
+}
+
+type BookText = Pick<Book, "title" | "author" | "edition">;
+
+/** Whether two books have the same title, author and edition, by the comparison below. */
+function isSameBook(a: BookText, b: BookText): boolean {
+  return (
+    isSameText(a.title, b.title) &&
+    isSameText(a.author, b.author) &&
+    isSameText(a.edition, b.edition)
+  );
+}
+
+function toBook(row: Record<string, unknown>): Book {
+  return {
+    id: Number(row.id),
+    title: String(row.title),
+    author: String(row.author),
+    edition: String(row.edition),
+    addedAt: String(row.added_at),
+    isRead: row.is_read === 1,
+  };
 }
 
 /** Whether two texts differ at most in capital letters, extra spaces or how accented letters are stored. */

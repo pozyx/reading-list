@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import express, { type Express } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { BookNotFoundError, type BookService, InvalidBookError, type View } from "./books.js";
-import { type PageData, renderPage, viewUrl } from "./page.js";
+import { type PageData, renderEditPage, renderPage, renderRemovePage, viewUrl } from "./page.js";
 
 export function createApp(books: BookService): Express {
   const app = express();
@@ -44,16 +44,48 @@ export function createApp(books: BookService): Express {
     ["unread", false],
   ] as const) {
     app.post(`/books/:id/${action}`, (request, response) => {
-      try {
-        // An id that isn't a number becomes NaN, which no book has.
-        books.setRead(Number(request.params.id), isRead);
-        response.redirect(303, viewUrl(toView(request.body?.show)));
-      } catch (error) {
-        if (!(error instanceof BookNotFoundError)) throw error;
-        response.status(404).type("text").send(error.message);
-      }
+      books.setRead(Number(request.params.id), isRead);
+      response.redirect(303, viewUrl(toView(request.body?.show)));
     });
   }
+
+  app.get("/books/:id/edit", (request, response) => {
+    const book = books.get(Number(request.params.id));
+    response.send(renderEditPage({ ...book, view: toView(request.query.show) }));
+  });
+
+  app.post("/books/:id/edit", (request, response) => {
+    const id = Number(request.params.id);
+    const view = toView(request.query.show);
+    const title = String(request.body?.title ?? "");
+    const author = String(request.body?.author ?? "");
+    const edition = String(request.body?.edition ?? "");
+    try {
+      books.update(id, title, author, edition);
+      response.redirect(303, viewUrl(view));
+    } catch (error) {
+      if (!(error instanceof InvalidBookError)) throw error;
+      response
+        .status(400)
+        .send(renderEditPage({ id, view, title, author, edition, error: error.message }));
+    }
+  });
+
+  app.get("/books/:id/remove", (request, response) => {
+    const book = books.get(Number(request.params.id));
+    response.send(renderRemovePage(book, toView(request.query.show)));
+  });
+
+  app.post("/books/:id/remove", (request, response) => {
+    books.remove(Number(request.params.id));
+    response.redirect(303, viewUrl(toView(request.query.show)));
+  });
+
+  // A book that was removed, or an id that isn't a number (NaN, which no book has).
+  app.use((error: unknown, _request: Request, response: Response, next: NextFunction) => {
+    if (!(error instanceof BookNotFoundError)) return next(error);
+    response.status(404).type("text").send(error.message);
+  });
 
   return app;
 }
