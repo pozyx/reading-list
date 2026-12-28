@@ -51,8 +51,9 @@ Shaped by [#5](work/5-reload-error/spec.md) and [#11](https://github.com/pozyx/r
 - **Opening the address again after an error** (from the address bar): the list in the same view, without the message and
   with an empty form. Nothing is added or changed.
 - **Already on the list:** a book with the same title and author as one on the list, read or unread, is refused with "This
-  book is already on your list." Capital letters make no difference; any other difference, such as an accent, makes it
-  another book. Duplicates from before this rule stay on the list.
+  book is already on your list." Capital letters and extra spaces between words make no difference, nor does the way
+  an accented letter is stored (as one character, or as a letter plus an accent). Any other difference, such as a missing
+  accent, makes it another book. Duplicates from before this rule stay on the list.
 - **HTML in a title or author:** shown as plain text.
 
 ## Data
