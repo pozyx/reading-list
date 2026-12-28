@@ -1,6 +1,6 @@
 # Intent: Find, sort, correct, remove, export and import books (#20)
 
-Status: draft
+Status: approved by Martin on 2026-12-28 (in chat)
 Issue: [#20](https://github.com/pozyx/reading-list/issues/20)
 
 ## Problem
