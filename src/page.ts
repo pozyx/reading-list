@@ -8,6 +8,7 @@ export interface PageData {
   error?: string;
   title?: string;
   author?: string;
+  edition?: string;
 }
 
 /** The address of a view. */
@@ -21,7 +22,7 @@ function addUrl(view: View): string {
 }
 
 export function renderPage(data: PageData): string {
-  const { books, view, isEmpty, error, title = "", author = "" } = data;
+  const { books, view, isEmpty, error, title = "", author = "", edition = "" } = data;
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -36,6 +37,7 @@ export function renderPage(data: PageData): string {
       <form method="post" action="${addUrl(view)}">
         <label>Title <input name="title" value="${escapeHtml(title)}" /></label>
         <label>Author <input name="author" value="${escapeHtml(author)}" /></label>
+        <label>Edition (optional) <input name="edition" value="${escapeHtml(edition)}" /></label>
         <button type="submit">Add</button>
       </form>
       ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ""}
@@ -72,6 +74,7 @@ function renderBook(book: Book, view: View): string {
         <div>
           <span class="title">${escapeHtml(book.title)}</span>
           <span class="author">${escapeHtml(book.author)}</span>
+          ${book.edition ? `<span class="edition">${escapeHtml(book.edition)}</span>` : ""}
           ${book.isRead ? `<span class="read">${readText(book.readOn)}</span>` : ""}
         </div>
         <form method="post" action="/books/${book.id}/${book.isRead ? "unread" : "read"}">

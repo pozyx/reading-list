@@ -15,16 +15,16 @@ accounts or a login.
 
 ## The list
 
-Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading-list/issues/8) and
-[#17](work/17-read-date/spec.md).
+Shaped by [#3](work/3-read-books/spec.md), [#8](https://github.com/pozyx/reading-list/issues/8),
+[#17](work/17-read-date/spec.md) and [#11](work/11-duplicate-books/spec.md).
 
 - **Two views:** "All books" shows every book, "Unread books" only those not marked as read. Links between the form and
   the list switch between them, and the page shows which one is current. The app opens with "All books".
 - **Order:** the book added last is on top, in both views.
 - **Number of books:** above the list, each view says how many books it shows: "12 books" in "All books", "3 unread books"
   in "Unread books". With nothing to show, there is no number.
-- **What a book shows:** its title and author, "Read on" and the date if it's marked as read (only "Read" when no
-  date is known), and a button to change that. The time it was added is stored, but not shown.
+- **What a book shows:** its title and author, its edition if it has one, "Read on" and the date if it's marked as read
+  (only "Read" when no date is known), and a button to change that. The time it was added is stored, but not shown.
 - **Nothing to show:** without any books, both views say "No books yet. Add the first one." When all books are read,
   "Unread books" says "No unread books."
 - **No editing or removing:** after adding, only the read mark of a book can be changed.
@@ -47,20 +47,27 @@ Shaped by [#3](work/3-read-books/spec.md) and [#17](work/17-read-date/spec.md).
 
 ## Adding a book
 
-Shaped by [#5](work/5-reload-error/spec.md).
+Shaped by [#5](work/5-reload-error/spec.md) and [#11](work/11-duplicate-books/spec.md).
 
-- **Fields:** title and author, both required. Spaces around them are removed.
+- **Fields:** title and author, both required, and the edition, which is optional and in the user's own words, such as
+  "2nd edition". Spaces around them are removed; an edition of only spaces counts as none.
 - **After adding:** the page loads again in the same view, with the new book on top and an empty form.
 - **Missing title:** "Please enter a title." This also counts when the title is only spaces.
 - **Missing author:** "Please enter an author." When both are missing, only the message about the title appears.
 - **After an error:** nothing is saved, the form keeps what was typed, and the view stays the same.
 - **Opening the address again after an error** (from the address bar): the list in the same view, without the message and
   with an empty form. Nothing is added or changed.
-- **Duplicates:** the same book can be added more than once.
-- **HTML in a title or author:** shown as plain text.
+- **A book that is already on the list** is refused: "This book is already on your list. If yours is another edition, enter
+  it under "Edition"." This is the case when a book on the list, read or unread, has the same title, author and edition.
+  - Capital letters, extra spaces and how an accented letter is stored make no difference. A missing accent or other words
+    do.
+  - Two books without an edition count as the same edition. One with an edition and one without are different books.
+  - A missing title or author is reported first.
+- **HTML in a title, author or edition:** shown as plain text.
 
 ## Data
 
 - **Storage:** books are kept in one database file and are still there after a restart.
 - **Updates:** at its start, the app brings an older database up to date by itself. Books from before the read mark existed
-  are unread. Books marked as read before the app kept the date stay read, without a date.
+  are unread. Books marked as read before the app kept the date stay read, without a date. Books from before the edition
+  existed have none; duplicates among them stay on the list.

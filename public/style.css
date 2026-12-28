@@ -23,8 +23,16 @@ form {
 label {
   display: flex;
   flex-direction: column;
-  flex: 1 1 12rem;
+  flex: 1 1 9rem;
+  min-width: 0;
   font-size: 0.9rem;
+}
+
+/* On a phone, the fields go below each other. */
+@media (max-width: 30rem) {
+  label {
+    flex-basis: 12rem;
+  }
 }
 
 input,
@@ -101,9 +109,14 @@ nav a[aria-current] {
 }
 
 .author,
+.edition,
 .count,
 .empty {
   color: #52606d;
+}
+
+.edition {
+  font-style: italic;
 }
 
 .error {
