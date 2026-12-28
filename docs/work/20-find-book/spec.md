@@ -1,6 +1,6 @@
 # Spec: Find a book in a long list (#20)
 
-Status: approved by Martin on 2026-12-28 (in chat)
+Status: draft
 Intent: [intent.md](intent.md)
 
 ## Behaviour
@@ -26,8 +26,11 @@ in place of the number of books, and the link "Clear search" next to it leads ba
 **View and search together.** Switching between "All books" and "Unread books" keeps the search, and so does marking a book
 as read or unread. The search is part of the page's address, so reloading the page keeps it.
 
+**Correcting and removing during a search.** "Edit" and "Remove" at a found book open their pages as today. "Save", "Remove"
+and "Cancel" there lead back to the list in the same view with the same search.
+
 **Adding a book during a search.** When the book is added, the search is cleared, because it could hide the new book. The
-view stays, with the new book on top. When it's refused, the search stays too.
+view stays, with the new book on top and the cursor in "Title", as today. When it's refused, the search stays too.
 
 ## Edge cases
 
@@ -44,13 +47,18 @@ view stays, with the new book on top. When it's refused, the search stays too.
 - **Marking a found book as read in "Unread books":** it disappears, as today, and the search stays.
 - **Opening the address again after a refused book** (from the address bar): the list in the same view and with the same
   search, without the message and with an empty form.
-- **Read marks and dates** aren't searched: "read" or "2026" finds only books with that in their title, author or edition.
+- **A found book that is corrected** so that it no longer matches isn't shown afterwards; the search stays.
+- **The only found book is removed:** the page says that no books match, and the search stays. When it was the last book on
+  the list, the page says "No books yet. Add the first one."
+- **An error on "Edit a book" during a search:** the search is kept, also when the address of that page is opened again.
+- **The read mark and the time a book was added** aren't searched: "read" or "2026" finds only books with that in their
+  title, author or edition.
 - **Books from before the update** are all there, unchanged, and can be found.
 
 ## Acceptance criteria
 
 "The three books" are, added in this order: "Emma" by Jane Austen, unread; "R.U.R." by Karel Čapek with the edition "2nd
-edition", read on 2026-12-28; "Dracula" by Bram Stoker, read on 2026-11-05.
+edition", read; "Dracula" by Bram Stoker, read.
 
 1. **AC1:** Given the three books, when the user finds "capek", then only "R.U.R." is shown, the page says
    `1 book matches "capek"`, and the box still has "capek". The same holds for "ČAPEK", for "ape", and for "čapek" with
@@ -76,7 +84,7 @@ edition", read on 2026-12-28; "Dracula" by Bram Stoker, read on 2026-11-05.
 10. **AC10:** Given an empty list, when the user opens the address of a search in either view, then the page says "No books
     yet. Add the first one.", and there is no search box.
 11. **AC11:** Given the three books and the search "emma" in "Unread books", when the user adds "Persuasion" by Jane
-    Austen, then "Unread books" shows "Persuasion" and "Emma", "Persuasion" on top, and the search box is empty.
+    Austen, then "Unread books" shows "Persuasion" and "Emma", "Persuasion" on top, the search box is empty, and the cursor is in "Title".
 12. **AC12:** Given the three books and the search "emma" in "Unread books", when the user adds a book without a
     title, then the page says "Please enter a title." (status 400), and "Unread books" still shows only "Emma" with
     the search "emma". When they open the address again from the address bar, then the same view and search are shown
@@ -85,8 +93,18 @@ edition", read on 2026-12-28; "Dracula" by Bram Stoker, read on 2026-11-05.
     is shown. For "lodz" or "ors", no book is shown.
 14. **AC14:** Given the three books, when the user finds "emma austen" with extra spaces in front, behind and between
     the words, then only "Emma" is shown. For "2026", no book is shown.
-15. **AC15:** Given a database from version 0.3.1, which has no editions or dates yet, with "Emma" by Jane Austen,
+15. **AC15:** Given a database from version 0.3.1, which has no editions yet, with "Emma" by Jane Austen,
     unread, and then "R.U.R." by Karel Čapek, marked as read, when the new version starts with it, then "All books"
     shows "R.U.R." and "Emma" with "2 books", "Unread books" shows "Emma" with "1 unread book", and finding "capek"
     shows only "R.U.R.", with the word "Read".
 16. **AC16:** Given "R.U.R." by Karel Čapek is on the list, when the user adds "R.U.R." by "Karel Capek", then it's added.
+17. **AC17:** Given the three books and the search "emma" in "Unread books", when the user clicks "Edit" at "Emma" and then
+    "Cancel", or "Save" with the edition "2nd edition", then "Unread books" shows only "Emma" with the search "emma". When
+    they save the title "Persuasion" instead, then the page says `No unread books match "emma".`
+18. **AC18:** Given the three books and the search "emma" in "All books", when the user clicks "Remove" at "Emma" and then
+    "Cancel", then only "Emma" is shown with the search "emma". When they click "Remove" and "Remove", then the page says
+    `No books match "emma".`, and after "Clear search" the list shows "Dracula" and "R.U.R." with "2 books".
+19. **AC19:** Given the page "Edit a book" of "Emma", opened from the search "emma" in "Unread books", when the user saves
+    it without a title, then the page says "Please enter a title." (status 400). When they then click "Cancel", or open
+    the address again from the address bar and click "Cancel" there, then "Unread books" shows only "Emma" with the search
+    "emma".
