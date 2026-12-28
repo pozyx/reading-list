@@ -7,6 +7,8 @@ export interface Book {
   edition: string;
   addedAt: string;
   isRead: boolean;
+  /** The local day it was marked as read, as "YYYY-MM-DD"; null when no date is known. */
+  readOn: string | null;
 }
 
 export class InvalidBookError extends Error {}
@@ -23,7 +25,9 @@ export class BookService {
   list(view: View = "all"): Book[] {
     const filter = view === "unread" ? "WHERE is_read = 0" : "";
     return this.db
-      .prepare(`SELECT id, title, author, added_at, is_read FROM books ${filter} ORDER BY id DESC`)
+      .prepare(
+        `SELECT id, title, author, added_at, is_read, read_on FROM books ${filter} ORDER BY id DESC`,
+      )
       .all()
       .map((row) => ({
         id: Number(row.id),
@@ -32,6 +36,7 @@ export class BookService {
         edition: "",
         addedAt: String(row.added_at),
         isRead: row.is_read === 1,
+        readOn: row.read_on === null ? null : String(row.read_on),
       }));
   }
 
@@ -40,10 +45,15 @@ export class BookService {
     return this.db.prepare("SELECT 1 FROM books LIMIT 1").get() === undefined;
   }
 
+  /** Marking a book as read stores today's date, unless it was read already: then it keeps what it has. */
   setRead(id: number, isRead: boolean): void {
-    const { changes } = this.db
-      .prepare("UPDATE books SET is_read = ? WHERE id = ?")
-      .run(isRead ? 1 : 0, id);
+    const { changes } = isRead
+      ? this.db
+          .prepare(
+            "UPDATE books SET is_read = 1, read_on = CASE is_read WHEN 1 THEN read_on ELSE ? END WHERE id = ?",
+          )
+          .run(localDay(new Date()), id)
+      : this.db.prepare("UPDATE books SET is_read = 0, read_on = NULL WHERE id = ?").run(id);
     if (changes === 0) throw new BookNotFoundError("Book not found.");
   }
 
@@ -58,4 +68,11 @@ export class BookService {
       .prepare("INSERT INTO books (title, author, added_at) VALUES (?, ?, ?)")
       .run(cleanTitle, cleanAuthor, new Date().toISOString());
   }
+}
+
+/** The day in the local time zone, as "YYYY-MM-DD". (toISOString would give the day in UTC.) */
+function localDay(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }

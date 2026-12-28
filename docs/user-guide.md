@@ -29,7 +29,11 @@ You can't edit or remove a book yet, so check the spelling before you click **Ad
 
 ## Mark a book as read
 
-Click **Mark as read** next to the book. It then has the word "Read" next to its title and author. If you do this in
-**Unread books**, the book disappears from that list; you still find it in **All books**.
+Click **Mark as read** next to the book. It then shows the date next to its title and author, for example "Read on 28
+Dec 2026". If you do this in **Unread books**, the book disappears from that list; you still find it in **All books**.
 
-Clicked the wrong one, or want to read a book again? Go to **All books** and click **Mark as unread**.
+Clicked the wrong one, or want to read a book again? Go to **All books** and click **Mark as unread**. This also
+removes the date.
+
+A book that says only "Read" was marked before the app kept the date. To give it one, click **Mark as unread** and then
+**Mark as read**. It gets today's date; you can't choose another one.

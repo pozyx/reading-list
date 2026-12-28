@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BookService, InvalidBookError } from "../src/books.js";
 import { openDatabase } from "../src/database.js";
 
@@ -129,6 +129,129 @@ describe.skip("#11: duplicate books and editions", () => {
     expect(new BookService(second).list()).toMatchObject([
       { title: "Emma", edition: "2nd edition" },
     ]);
+    second.close();
+  });
+});
+
+describe("#17: the date a book was marked as read", () => {
+  const timeZone = process.env.TZ;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    setDay(2026, 12, 28);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    if (timeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = timeZone;
+  });
+
+  /** Sets the clock to noon local time. The month counts from 1. */
+  function setDay(year: number, month: number, day: number): void {
+    vi.setSystemTime(new Date(year, month - 1, day, 12));
+  }
+
+  /** The id of the book with this title. */
+  function idOf(books: BookService, title: string): number {
+    return books.list().find((book) => book.title === title)!.id;
+  }
+
+  /** A database from before this change, in which "Emma" is read and "Dracula" is not. */
+  function createOldDatabase(): string {
+    const file = join(folder, "old.db");
+    const old = new DatabaseSync(file);
+    old.exec("CREATE TABLE migrations (name TEXT PRIMARY KEY)");
+    for (const migration of ["001-create-books.sql", "002-add-is-read.sql"]) {
+      old.exec(readFileSync(join(import.meta.dirname, "..", "migrations", migration), "utf8"));
+      old.prepare("INSERT INTO migrations (name) VALUES (?)").run(migration);
+    }
+    const insert = old.prepare(
+      "INSERT INTO books (title, author, added_at, is_read) VALUES (?, ?, ?, ?)",
+    );
+    insert.run("Emma", "Jane Austen", "2026-01-01T10:00:00.000Z", 1);
+    insert.run("Dracula", "Bram Stoker", "2026-01-02T10:00:00.000Z", 0);
+    old.close();
+    return file;
+  }
+
+  // AC7: the date survives a restart
+  it("AC7: keeps the date when the database is opened again", () => {
+    const file = join(folder, "test.db");
+    const first = openDatabase(file);
+    const books = new BookService(first);
+    books.add("Emma", "Jane Austen");
+    books.setRead(idOf(books, "Emma"), true);
+    first.close();
+
+    setDay(2027, 1, 3);
+    const second = openDatabase(file);
+    expect(new BookService(second).list()).toMatchObject([
+      { title: "Emma", isRead: true, readOn: "2026-12-28" },
+    ]);
+    second.close();
+  });
+
+  // AC8: books from before the update keep their order and read marks, without a date
+  it("AC8: keeps the books of an old database, the read one without a date", () => {
+    const updated = openDatabase(createOldDatabase());
+
+    expect(new BookService(updated).list()).toMatchObject([
+      { title: "Dracula", author: "Bram Stoker", isRead: false, readOn: null },
+      { title: "Emma", author: "Jane Austen", isRead: true, readOn: null },
+    ]);
+    updated.close();
+  });
+
+  // AC9: a book read before the update gets no date when marked as read again
+  it("AC9: gives no date to a book read before the update that is marked as read again", () => {
+    const updated = openDatabase(createOldDatabase());
+    const books = new BookService(updated);
+
+    // An unread book of the same database does get one.
+    books.setRead(idOf(books, "Dracula"), true);
+    books.setRead(idOf(books, "Emma"), true);
+
+    expect(books.list()).toMatchObject([
+      { title: "Dracula", isRead: true, readOn: "2026-12-28" },
+      { title: "Emma", isRead: true, readOn: null },
+    ]);
+    updated.close();
+  });
+
+  // AC10: unread and then read gives a book from before the update a date
+  it("AC10: dates a book read before the update after it is marked as unread and read", () => {
+    const updated = openDatabase(createOldDatabase());
+    const books = new BookService(updated);
+
+    books.setRead(idOf(books, "Emma"), false);
+    setDay(2027, 1, 3);
+    books.setRead(idOf(books, "Emma"), true);
+
+    expect(books.list()).toMatchObject([
+      { title: "Dracula", isRead: false, readOn: null },
+      { title: "Emma", isRead: true, readOn: "2027-01-03" },
+    ]);
+    updated.close();
+  });
+
+  // AC12: another time zone after a restart doesn't change the date
+  it("AC12: keeps the date when the app is started again in another time zone", () => {
+    const file = join(folder, "test.db");
+    process.env.TZ = "Europe/Prague";
+    expect(new Date("2026-12-28T12:00:00Z").getTimezoneOffset()).toBe(-60);
+    // 00:30 on 29 December in Prague, still 28 December in UTC and in New York.
+    vi.setSystemTime(new Date("2026-12-29T00:30:00+01:00"));
+    const first = openDatabase(file);
+    const books = new BookService(first);
+    books.add("Emma", "Jane Austen");
+    books.setRead(idOf(books, "Emma"), true);
+    first.close();
+
+    process.env.TZ = "America/New_York";
+    expect(new Date("2026-12-28T12:00:00Z").getTimezoneOffset()).toBe(300);
+    const second = openDatabase(file);
+    expect(new BookService(second).list()).toMatchObject([{ readOn: "2026-12-29" }]);
     second.close();
   });
 });
