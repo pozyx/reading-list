@@ -5,9 +5,11 @@ Reviewed: `b9e6822`
 
 ## Findings
 
-| #   | Source                     | Finding                                                                                                                                                                       | Decision | Why / commit |
-| --- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------ |
-| 1   | `sdlc:code-reviewer` agent | Docs: `docs/user-guide.md`, "Add a book", says "Each book can be on the list only once." Several editions of a book can be listed, and duplicates from before the update stay |          |              |
+Martin decided on finding 1 on 2026-12-28.
+
+| #   | Source                     | Finding                                                                                                                                                                       | Decision | Why / commit         |
+| --- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------- |
+| 1   | `sdlc:code-reviewer` agent | Docs: `docs/user-guide.md`, "Add a book", says "Each book can be on the list only once." Several editions of a book can be listed, and duplicates from before the update stay | Fixed    | `0135c2e`, docs only |
 
 ## Notes
 
