@@ -68,7 +68,8 @@ Shaped by [#5](work/5-reload-error/spec.md) and [#11](work/11-duplicate-books/sp
 Shaped by [#21](work/21-edit-remove/spec.md).
 
 - **"Edit"** at a book opens the page "Edit a book", with its title, author and edition in the same three boxes as the
-  form for adding, the button "Save" and the link "Cancel". Opening it changes nothing.
+  form for adding, the button "Save" and the link "Cancel". Opening it changes nothing. The browser tab says "Edit a
+  book - Reading list" ([#28](https://github.com/pozyx/reading-list/issues/28)); on the list it says "Reading list".
 - **The rules of adding apply:** spaces around the texts go, the same messages for a missing title or author, and a book
   can't be turned into one that is already on the list. It is compared with the **other** books, so changing only
   capital letters or spaces is saved. A book that stays the same book is always saved, also a duplicate from before #11.
@@ -82,7 +83,8 @@ Shaped by [#21](work/21-edit-remove/spec.md).
 Shaped by [#21](work/21-edit-remove/spec.md).
 
 - **"Remove"** at a book opens the page "Remove this book?", which names the book by title, author and edition and says
-  "This can't be undone." Opening it removes nothing. Only its button "Remove" removes the book; "Cancel" doesn't.
+  "This can't be undone." Opening it removes nothing. Only its button "Remove" removes the book; "Cancel" doesn't. The
+  browser tab says "Remove this book? - Reading list" ([#28](https://github.com/pozyx/reading-list/issues/28)).
 - **Afterwards,** both lead back to the list in the view the user came from. Without books left, it says "No books yet.
   Add the first one."
 - **Not possible:** getting a removed book back, and removing several books at once. A removed book can be added again,
