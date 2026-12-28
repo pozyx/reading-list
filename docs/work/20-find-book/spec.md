@@ -1,6 +1,6 @@
 # Spec: Find, sort, correct, remove, export and import books (#20)
 
-Status: approved by Martin on 2026-12-28 (in chat)
+Status: draft
 Intent: [intent.md](intent.md)
 
 ## Behaviour
