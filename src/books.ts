@@ -6,6 +6,8 @@ export interface Book {
   author: string;
   addedAt: string;
   isRead: boolean;
+  /** The local day it was marked as read, as "YYYY-MM-DD"; null when no date is known. */
+  readOn: string | null;
 }
 
 export class InvalidBookError extends Error {}
@@ -30,6 +32,7 @@ export class BookService {
         author: String(row.author),
         addedAt: String(row.added_at),
         isRead: row.is_read === 1,
+        readOn: null,
       }));
   }
 

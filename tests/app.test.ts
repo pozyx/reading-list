@@ -1,10 +1,11 @@
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { BookService } from "../src/books.js";
 import { openDatabase } from "../src/database.js";
 
-const readMark = '<span class="read">Read</span>';
+// Only the beginning: a read book may have a date after "Read".
+const readMark = '<span class="read">Read';
 const noBooks = "No books yet. Add the first one.";
 const noUnreadBooks = "No unread books.";
 
@@ -599,6 +600,200 @@ describe("the page", () => {
       markAsRead("Emma");
 
       expect(count(await open("/?show=unread"))).toBeUndefined();
+    });
+  });
+
+  describe("#17: the date a book was marked as read", () => {
+    const timeZone = process.env.TZ;
+    let db: ReturnType<typeof openDatabase>;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      setDay(2026, 12, 28);
+      db = openDatabase(":memory:");
+      books = new BookService(db);
+      app = createApp(books);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      if (timeZone === undefined) delete process.env.TZ;
+      else process.env.TZ = timeZone;
+    });
+
+    /** Sets the clock to noon local time. The month counts from 1. */
+    function setDay(year: number, month: number, day: number): void {
+      vi.setSystemTime(new Date(year, month - 1, day, 12));
+    }
+
+    /** What the read mark in this list item says, or undefined without a mark. */
+    function mark(listItem: string): string | undefined {
+      return /<span class="read">(.*?)<\/span>/.exec(listItem)?.[1]?.trim();
+    }
+
+    /** The list item shows neither "Read" nor a date. */
+    function expectNoMark(listItem: string): void {
+      expect(mark(listItem)).toBeUndefined();
+      expect(listItem).not.toMatch(/\bRead\b|\b20\d\d\b/);
+    }
+
+    function pathOf(title: string, action: "read" | "unread"): string {
+      return `/books/${books.list().find((book) => book.title === title)!.id}/${action}`;
+    }
+
+    // AC1: marking shows the date
+    it('AC1: shows "Read on" and the date after "Mark as read"', async () => {
+      books.add("Emma", "Jane Austen");
+
+      const response = await click(await open("/"), "Emma", "Mark as read").expect(303);
+
+      expect(response.headers.location).toBe("/");
+      const page = await open("/");
+      expectCurrentView(page, "All books");
+      expect(mark(item(page, "Emma"))).toBe("Read on 28 Dec 2026");
+    });
+
+    // AC2: the date stays on later days
+    it("AC2: shows the same date on a later day", async () => {
+      books.add("Emma", "Jane Austen");
+      markAsRead("Emma");
+
+      setDay(2027, 1, 3);
+
+      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 28 Dec 2026");
+    });
+
+    // AC3: day without a leading zero, short month, year with four digits
+    it("AC3: writes the day without a leading zero and the month as three letters", async () => {
+      books.add("Emma", "Jane Austen");
+      books.add("Dracula", "Bram Stoker");
+      setDay(2027, 1, 5);
+      markAsRead("Emma");
+      setDay(2027, 9, 30);
+      markAsRead("Dracula");
+
+      const page = await open("/");
+
+      expect(mark(item(page, "Emma"))).toBe("Read on 5 Jan 2027");
+      expect(mark(item(page, "Dracula"))).toBe("Read on 30 Sep 2027");
+    });
+
+    // AC3: all twelve month names
+    it("AC3: names all twelve months", async () => {
+      const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+      for (const [index, month] of months.entries()) {
+        books.add(month, "Someone");
+        setDay(2027, index + 1, 15);
+        markAsRead(month);
+      }
+
+      const page = await open("/");
+
+      expect(months.map((month) => mark(item(page, month)))).toEqual(
+        months.map((month) => `Read on 15 ${month} 2027`),
+      );
+    });
+
+    // AC4: marking as unread removes "Read" and the date
+    it('AC4: shows neither "Read" nor a date after "Mark as unread"', async () => {
+      books.add("Emma", "Jane Austen");
+      markAsRead("Emma");
+      const before = await open("/");
+      expect(mark(item(before, "Emma"))).toBe("Read on 28 Dec 2026");
+
+      await click(before, "Emma", "Mark as unread").expect(303);
+
+      expectNoMark(item(await open("/"), "Emma"));
+    });
+
+    // AC6: "Mark as read" from an old page keeps the first date
+    it("AC6: keeps the first date when an old page marks the book again", async () => {
+      books.add("Emma", "Jane Austen");
+      const oldPage = await open("/");
+      await click(oldPage, "Emma", "Mark as read").expect(303);
+
+      setDay(2027, 1, 3);
+      await click(oldPage, "Emma", "Mark as read").expect(303);
+
+      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 28 Dec 2026");
+    });
+
+    // AC8: a book read before the update says only "Read"
+    it('AC8: says only "Read" for a read book without a date', async () => {
+      books.add("Emma", "Jane Austen");
+      books.add("Dracula", "Bram Stoker");
+      markAsRead("Emma");
+      // As the update leaves a book that was read before it.
+      db.exec("UPDATE books SET read_on = NULL");
+
+      const page = await open("/");
+
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expect(mark(item(page, "Emma"))).toBe("Read");
+      expectNoMark(item(page, "Dracula"));
+    });
+
+    // AC12: the page's text doesn't depend on the time zone
+    it("AC12: shows the same date in another time zone", async () => {
+      process.env.TZ = "Europe/Prague";
+      expect(new Date("2026-12-28T12:00:00Z").getTimezoneOffset()).toBe(-60);
+      // 00:30 on 29 December in Prague, still 28 December in UTC and in New York.
+      vi.setSystemTime(new Date("2026-12-29T00:30:00+01:00"));
+      books.add("Emma", "Jane Austen");
+      markAsRead("Emma");
+      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 29 Dec 2026");
+
+      process.env.TZ = "America/New_York";
+      expect(new Date("2026-12-28T12:00:00Z").getTimezoneOffset()).toBe(300);
+
+      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 29 Dec 2026");
+    });
+
+    // AC13: marking in "Unread books" shows no date there
+    it('AC13: shows the date in "All books" only, after marking in "Unread books"', async () => {
+      books.add("Emma", "Jane Austen");
+      books.add("Dracula", "Bram Stoker");
+
+      const response = await click(await open("/?show=unread"), "Emma", "Mark as read").expect(303);
+
+      expect(response.headers.location).toBe("/?show=unread");
+      const unread = await open("/?show=unread");
+      expectCurrentView(unread, "Unread books");
+      expect(titles(unread)).toEqual(["Dracula"]);
+      expectNoMark(item(unread, "Dracula"));
+      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 28 Dec 2026");
+    });
+
+    // AC15: a book that doesn't exist
+    it("AC15: gives no book a date when the book doesn't exist", async () => {
+      books.add("Emma", "Jane Austen");
+
+      const response = await request(app).post(`/books/${books.list()[0]!.id + 1}/read`);
+
+      expect(response.status).toBe(404);
+      expect(response.text).toContain("Book not found.");
+      expectNoMark(item(await open("/"), "Emma"));
+    });
+
+    // AC16: "Mark as unread" from an old page for an unread book
+    it("AC16: accepts marking an unread book as unread, and shows no date", async () => {
+      books.add("Emma", "Jane Austen");
+
+      await request(app).post(pathOf("Emma", "unread")).expect(303);
+
+      expectNoMark(item(await open("/"), "Emma"));
+    });
+
+    // Edge case: a page left open over midnight
+    it("takes the day of the click, not the day the page was opened", async () => {
+      books.add("Emma", "Jane Austen");
+      vi.setSystemTime(new Date(2026, 11, 28, 23, 59));
+      const openedPage = await open("/");
+
+      vi.setSystemTime(new Date(2026, 11, 29, 0, 1));
+      await click(openedPage, "Emma", "Mark as read").expect(303);
+
+      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 29 Dec 2026");
     });
   });
 });
