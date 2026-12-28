@@ -67,6 +67,18 @@ export class BookService {
       .run(cleanTitle, cleanAuthor, cleanEdition, new Date().toISOString());
   }
 
+  get(_id: number): Book {
+    throw new Error("Not implemented");
+  }
+
+  update(_id: number, _title: string, _author: string, _edition = ""): void {
+    throw new Error("Not implemented");
+  }
+
+  remove(_id: number): void {
+    throw new Error("Not implemented");
+  }
+
   /** Whether this edition of the book is on the list, read or unread. */
   private has(title: string, author: string, edition: string): boolean {
     // Compared here because SQLite ignores case only for the letters A to Z, not for "Č" or "É".

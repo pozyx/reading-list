@@ -1,3 +1,4 @@
+import type { DatabaseSync } from "node:sqlite";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
@@ -804,6 +805,382 @@ describe("the page", () => {
       const refused = responses.find((response) => response.status === 400)!;
       expect(message(refused.text)).toBe(alreadyListed);
       expect(books.list()).toHaveLength(1);
+    });
+  });
+
+  describe("#21: correcting and removing a book", () => {
+    const alreadyListed =
+      "This book is already on your list. If yours is another edition, enter it under &quot;Edition&quot;.";
+    const notFound = "Book not found.";
+    const undone = /This can(?:'|&#39;|&rsquo;|’)t be undone\./;
+    let db: DatabaseSync;
+
+    beforeEach(() => {
+      db = openDatabase(":memory:");
+      books = new BookService(db);
+      app = createApp(books);
+    });
+
+    function idOf(title: string): number {
+      return books.list().find((book) => book.title === title)!.id;
+    }
+
+    function threeBooks(): void {
+      books.add("Emma", "Jane Austen");
+      books.add("R.U.R.", "Karel Čapek", "2nd edition");
+      books.add("Dracula", "Bram Stoker");
+      markAsRead("R.U.R.");
+      markAsRead("Dracula");
+    }
+
+    function unescape(text: string): string {
+      return text
+        .replaceAll("&lt;", "<")
+        .replaceAll("&gt;", ">")
+        .replaceAll("&quot;", '"')
+        .replaceAll("&#39;", "'")
+        .replaceAll("&amp;", "&");
+    }
+
+    function message(html: string): string | undefined {
+      return /<p[^>]*role="alert"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1];
+    }
+
+    /** The address a link with this text leads to. */
+    function hrefOf(html: string, text: string): string {
+      return unescape(/href="([^"]*)"/.exec(link(html, text))![1]!);
+    }
+
+    /** Opens the page behind the link "Edit" or "Remove" of a book in the list. */
+    function openPage(list: string, title: string, text: "Edit" | "Remove"): Promise<string> {
+      return open(hrefOf(item(list, title), text));
+    }
+
+    /** The form with this button on a page. */
+    function formOf(html: string, label: string): string {
+      const forms: string[] = html.match(/<form\b[\s\S]*?<\/form>/g) ?? [];
+      const form = forms.find((candidate) => button(label).test(candidate));
+      expect(form, `the form with the button "${label}"`).toBeDefined();
+      expect(form).toContain('method="post"');
+      return form!;
+    }
+
+    function actionOf(form: string): string {
+      return unescape(/action="([^"]*)"/.exec(form)![1]!);
+    }
+
+    /** What the boxes of the form of "Save" hold, as typed (not escaped). */
+    function boxes(html: string): Record<string, string> {
+      const inputs: string[] = formOf(html, "Save").match(/<input\b[^>]*>/g) ?? [];
+      return Object.fromEntries(
+        inputs
+          .filter((input) => !input.includes('type="hidden"'))
+          .map((input) => [
+            /name="([^"]*)"/.exec(input)![1]!,
+            unescape(/value="([^"]*)"/.exec(input)![1]!),
+          ]),
+      );
+    }
+
+    /** Sends the form with this button, with what is in its boxes, changed by `typed`. */
+    function submit(html: string, label: string, typed: Record<string, string> = {}) {
+      const form = formOf(html, label);
+      const current = label === "Save" ? boxes(html) : {};
+      return request(app)
+        .post(actionOf(form))
+        .type("form")
+        .send({ ...hiddenFields(form), ...current, ...typed });
+    }
+
+    /** Sends only these fields to the address of the form with this button, as an old page would. */
+    function submitOnly(html: string, label: string, fields: Record<string, string>) {
+      const form = formOf(html, label);
+      return request(app)
+        .post(actionOf(form))
+        .type("form")
+        .send({ ...hiddenFields(form), ...fields });
+    }
+
+    function expectBook(title: string, author: string, edition: string): void {
+      const book = books.list().find((candidate) => candidate.title === title)!;
+      expect(book, `the book "${title}"`).toBeDefined();
+      expect(book).toMatchObject({ author, edition });
+    }
+
+    // AC1: the page shows the values, the changes are saved trimmed
+    it("AC1: opens Edit with the three values and saves a change, trimmed, in the same place", async () => {
+      threeBooks();
+      const list = await open("/");
+      const before = books.list();
+
+      const edit = await openPage(list, "R.U.R.", "Edit");
+      expect(edit).toContain("Edit a book");
+      expect(boxes(edit)).toEqual({
+        title: "R.U.R.",
+        author: "Karel Čapek",
+        edition: "2nd edition",
+      });
+      expect(link(edit, "Cancel")).toBeDefined();
+      expect(books.list()).toEqual(before);
+
+      const response = await submit(edit, "Save", {
+        title: "RUR",
+        author: " K. Čapek ",
+        edition: "",
+      }).expect(303);
+
+      const page = await open(response.headers.location!);
+      expect(titles(page)).toEqual(["Dracula", "RUR", "Emma"]);
+      expect(item(page, "RUR")).toContain("K. Čapek");
+      expect(item(page, "RUR")).not.toContain('class="edition"');
+      expect(item(page, "RUR")).toContain(readMark);
+    });
+
+    // AC2
+    it.each([
+      [{ title: "", author: "J. Austen" }, "Please enter a title."],
+      [{ title: "Emma", author: "   " }, "Please enter an author."],
+      [{ title: "", author: "" }, "Please enter a title."],
+    ])("AC2: refuses %j with the message and keeps what was typed", async (typed, expected) => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "Emma", "Edit");
+
+      const response = await submit(edit, "Save", typed).expect(400);
+
+      expect(message(response.text)).toBe(expected);
+      expect(response.text).toContain("Edit a book");
+      expect(boxes(response.text)).toMatchObject(typed);
+      expectBook("Emma", "Jane Austen", "");
+    });
+
+    // AC3
+    it("AC3: refuses a change into another book, then saves it with another edition", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "Emma", "Edit");
+
+      const response = await submit(edit, "Save", {
+        title: "DRACULA",
+        author: "bram stoker",
+      }).expect(400);
+
+      expect(message(response.text)).toBe(alreadyListed);
+      expect(boxes(response.text)).toMatchObject({ title: "DRACULA", author: "bram stoker" });
+      expectBook("Emma", "Jane Austen", "");
+
+      await submit(response.text, "Save", { edition: "2nd edition" }).expect(303);
+      expectBook("DRACULA", "bram stoker", "2nd edition");
+    });
+
+    // AC4
+    it("AC4: saves a book with only its capital letters changed, and one without a change", async () => {
+      books.add("emma", "Jane Austen");
+
+      const edit = await openPage(await open("/"), "emma", "Edit");
+      await submit(edit, "Save", { title: "Emma" }).expect(303);
+      expectBook("Emma", "Jane Austen", "");
+
+      const again = await openPage(await open("/"), "Emma", "Edit");
+      await submit(again, "Save").expect(303);
+      expectBook("Emma", "Jane Austen", "");
+    });
+
+    // AC5
+    it("AC5: leads back to Unread books after Save and after Cancel", async () => {
+      threeBooks();
+      const list = await open("/?show=unread");
+
+      const edit = await openPage(list, "Emma", "Edit");
+      expect(hrefOf(edit, "Cancel")).toBe("/?show=unread");
+      const cancelled = await open(hrefOf(edit, "Cancel"));
+      expectCurrentView(cancelled, "Unread books");
+      expectBook("Emma", "Jane Austen", "");
+
+      const saved = await submit(edit, "Save", { title: "Emma 2" }).expect(303);
+      expect(saved.headers.location).toBe("/?show=unread");
+    });
+
+    // AC5: the view survives an error
+    it("AC5: keeps Unread books in Cancel after an error", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/?show=unread"), "Emma", "Edit");
+
+      const response = await submit(edit, "Save", { title: "" }).expect(400);
+
+      expect(hrefOf(response.text, "Cancel")).toBe("/?show=unread");
+    });
+
+    // AC7
+    it("AC7: shows the stored book without the message when the address is opened again", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "Emma", "Edit");
+      const response = await submit(edit, "Save", { title: "", author: "J. Austen" }).expect(400);
+
+      const again = await open(actionOf(formOf(response.text, "Save")));
+
+      expect(again).toContain("Edit a book");
+      expect(message(again)).toBeUndefined();
+      expect(boxes(again)).toEqual({ title: "Emma", author: "Jane Austen", edition: "" });
+    });
+
+    // AC8
+    it("AC8: shows HTML and quotes in a title as text on Edit, Remove and after an error", async () => {
+      const title = '<b>Emma</b> "1"';
+      const escaped = "&lt;b&gt;Emma&lt;/b&gt; &quot;1&quot;";
+      books.add(title, "Jane Austen");
+      const list = await open("/");
+
+      const edit = await openPage(list, escaped, "Edit");
+      expect(edit).toContain(escaped);
+      expect(edit).not.toContain("<b>Emma</b>");
+      expect(boxes(edit).title).toBe(title);
+
+      const remove = await openPage(list, escaped, "Remove");
+      expect(remove).toContain(escaped);
+      expect(remove).not.toContain("<b>Emma</b>");
+
+      const refused = await submit(edit, "Save", { author: "" }).expect(400);
+      expect(refused.text).toContain(escaped);
+      expect(refused.text).not.toContain("<b>Emma</b>");
+      expect(boxes(refused.text).title).toBe(title);
+    });
+
+    // AC9
+    it("AC9: saves an edition of only spaces as none", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "R.U.R.", "Edit");
+
+      await submit(edit, "Save", { edition: " " }).expect(303);
+
+      expectBook("R.U.R.", "Karel Čapek", "");
+    });
+
+    // AC9
+    it("AC9: saves a book from a form without the edition as having none", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "R.U.R.", "Edit");
+
+      await submitOnly(edit, "Save", { title: "R.U.R.", author: "Karel Čapek" }).expect(303);
+
+      expectBook("R.U.R.", "Karel Čapek", "");
+    });
+
+    // AC10
+    it("AC10: asks first on Remove, and removes only with the button", async () => {
+      threeBooks();
+      const before = books.list();
+
+      const remove = await openPage(await open("/"), "R.U.R.", "Remove");
+
+      expect(remove).toContain("Remove this book?");
+      expect(remove).toContain("R.U.R.");
+      expect(remove).toContain("Karel Čapek");
+      expect(remove).toContain("2nd edition");
+      expect(remove).toMatch(undone);
+      expect(link(remove, "Cancel")).toBeDefined();
+      expect(books.list()).toEqual(before);
+
+      const response = await submit(remove, "Remove").expect(303);
+
+      const page = await open(response.headers.location!);
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expect(page).toContain("2 books");
+    });
+
+    // AC11
+    it("AC11: leads back to Unread books after Cancel and after Remove", async () => {
+      threeBooks();
+      const remove = await openPage(await open("/?show=unread"), "Emma", "Remove");
+
+      expect(hrefOf(remove, "Cancel")).toBe("/?show=unread");
+      const cancelled = await open(hrefOf(remove, "Cancel"));
+      expectCurrentView(cancelled, "Unread books");
+      expect(titles(cancelled)).toEqual(["Emma"]);
+
+      const response = await submit(remove, "Remove").expect(303);
+      expect(response.headers.location).toBe("/?show=unread");
+      expect(await open(response.headers.location!)).toContain(noUnreadBooks);
+    });
+
+    // AC12
+    it("AC12: says there are no books after the last is removed, and adds it again as unread", async () => {
+      books.add("Emma", "Jane Austen");
+      markAsRead("Emma");
+      const remove = await openPage(await open("/"), "Emma", "Remove");
+
+      const response = await submit(remove, "Remove").expect(303);
+
+      const empty = await open(response.headers.location!);
+      expect(empty).toContain(noBooks);
+      expect(await open("/?show=unread")).toContain(noBooks);
+
+      const added = await addFrom(empty, { title: "Emma", author: "Jane Austen" }).expect(303);
+      const page = await open(added.headers.location!);
+      expect(titles(page)).toEqual(["Emma"]);
+      expect(item(page, "Emma")).not.toContain(readMark);
+    });
+
+    // AC14
+    it("AC14: answers 404 for a book removed elsewhere, and leaves the book added since", async () => {
+      threeBooks();
+      const list = await open("/");
+      const edit = await openPage(list, "Dracula", "Edit");
+      const remove = await openPage(list, "Dracula", "Remove");
+      const unreadForm = formOf(item(list, "Dracula"), "Mark as unread");
+      const readAction = actionOf(unreadForm).replace(/\/unread$/, "/read");
+      const gone = idOf("Dracula");
+      const editAddress = hrefOf(item(list, "Dracula"), "Edit");
+      const removeAddress = hrefOf(item(list, "Dracula"), "Remove");
+
+      db.prepare("DELETE FROM books WHERE id = ?").run(gone);
+      books.add("Persuasion", "Jane Austen");
+      expect(idOf("Persuasion")).not.toBe(gone);
+
+      const responses = [
+        await submit(edit, "Save", { title: "Dracula 2" }),
+        await submit(remove, "Remove"),
+        await submit(item(list, "Dracula"), "Mark as unread"),
+        await request(app).post(readAction).type("form").send({}),
+        await request(app).get(editAddress),
+        await request(app).get(removeAddress),
+      ];
+      for (const response of responses) {
+        expect(response.status).toBe(404);
+        expect(response.text).toBe(notFound);
+      }
+      expectBook("Persuasion", "Jane Austen", "");
+      expect(books.get(idOf("Persuasion")).isRead).toBe(false);
+      expect(titles(await open("/"))).toEqual(["Persuasion", "R.U.R.", "Emma"]);
+    });
+
+    // AC15
+    it("AC15: answers 404 for an id that is not a number", async () => {
+      threeBooks();
+
+      for (const address of ["/books/abc/edit", "/books/abc/remove"]) {
+        for (const response of [
+          await request(app).get(address),
+          await request(app).post(address).type("form").send({ title: "A", author: "B" }),
+        ]) {
+          expect(response.status).toBe(404);
+          expect(response.text).toBe(notFound);
+        }
+      }
+      expect(books.list()).toHaveLength(3);
+    });
+
+    // AC16
+    it("AC16: still shows the list, the count, the add form and the mark buttons", async () => {
+      threeBooks();
+
+      const page = await open("/");
+
+      expect(titles(page)).toEqual(["Dracula", "R.U.R.", "Emma"]);
+      expect(page).toContain("3 books");
+      expect(addForm(page).form).toMatch(button("Add"));
+      expect(item(page, "Emma")).toMatch(button("Mark as read"));
+      expect(item(page, "Dracula")).toMatch(button("Mark as unread"));
+      expect(link(item(page, "Emma"), "Edit")).toBeDefined();
+      expect(link(item(page, "Emma"), "Remove")).toBeDefined();
     });
   });
 });
