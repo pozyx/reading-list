@@ -1183,6 +1183,296 @@ describe("the page", () => {
       expect(link(item(page, "Emma"), "Remove")).toBeDefined();
     });
   });
+
+  describe("#33: adding several books in a row", () => {
+    // An agent keeps the cookies, as a browser does.
+    type Agent = ReturnType<typeof request.agent>;
+    const dracula = { title: "Dracula", author: "Bram Stoker" };
+
+    function browser(): Agent {
+      return request.agent(app);
+    }
+
+    async function openAs(agent: Agent, path: string): Promise<string> {
+      return (await agent.get(path).expect(200)).text;
+    }
+
+    /** Adds from the form on this page and follows the redirect, as a browser does. */
+    async function addAndFollow(
+      agent: Agent,
+      html: string,
+      fields: { title: string; author?: string },
+    ): Promise<{ location: string; page: string }> {
+      const { form, action } = addForm(html);
+      const response = await agent
+        .post(action)
+        .type("form")
+        .send({ ...hiddenFields(form), ...fields })
+        .expect(303);
+      const location = response.headers.location!;
+      return { location, page: await openAs(agent, location) };
+    }
+
+    /** Submits the button of a book in the list, with the agent, and follows the redirect. */
+    async function clickAs(agent: Agent, html: string, title: string, label: string) {
+      const forms: string[] = item(html, title).match(/<form\b[\s\S]*?<\/form>/g) ?? [];
+      const form = forms.find((candidate) => button(label).test(candidate))!;
+      expect(form, `the button "${label}" at "${title}"`).toBeDefined();
+      const action = /action="([^"]*)"/.exec(form)![1]!.replaceAll("&amp;", "&");
+      const response = await agent.post(action).type("form").send(hiddenFields(form)).expect(303);
+      return openAs(agent, response.headers.location!);
+    }
+
+    function hrefIn(html: string, text: string): string {
+      return /href="([^"]*)"/.exec(link(html, text))![1]!.replaceAll("&amp;", "&");
+    }
+
+    function forms(html: string): string[] {
+      return html.match(/<form\b[\s\S]*?<\/form>/g) ?? [];
+    }
+
+    function inputOf(html: string, name: string): string {
+      const found = new RegExp(`<input\\b[^>]*name="${name}"[^>]*>`).exec(addForm(html).form);
+      expect(found, `the box "${name}"`).not.toBeNull();
+      return found![0];
+    }
+
+    /** The cursor is in "Title" and in no other box. */
+    function expectTitleSelected(html: string): void {
+      expect(inputOf(html, "title")).toContain("autofocus");
+      expect(inputOf(html, "author")).not.toContain("autofocus");
+      expect(inputOf(html, "edition")).not.toContain("autofocus");
+      expect(html.match(/autofocus/g)).toHaveLength(1);
+    }
+
+    function expectNoBoxSelected(html: string): void {
+      expect(html).not.toContain("autofocus");
+    }
+
+    /** Saves "Emma" on "Edit a book" without a change, and follows the redirect. */
+    async function saveEmma(agent: Agent, list: string): Promise<string> {
+      const edit = await openAs(agent, hrefIn(item(list, "Emma"), "Edit"));
+      const form = forms(edit).find((candidate) => button("Save").test(candidate))!;
+      const action = /action="([^"]*)"/.exec(form)![1]!.replaceAll("&amp;", "&");
+      const response = await agent
+        .post(action)
+        .type("form")
+        .send({ ...hiddenFields(form), title: "Emma", author: "Jane Austen", edition: "" })
+        .expect(303);
+      return openAs(agent, response.headers.location!);
+    }
+
+    // AC1: the cursor is in "Title" after adding in "All books"
+    it("AC1: puts the cursor in Title after adding, with the new book on top and an empty form", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+
+      const { page } = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expectCurrentView(page, "All books");
+      expect(page).toMatch(/<input name="title" value=""/);
+      expect(page).toMatch(/<input name="author" value=""/);
+      expectTitleSelected(page);
+    });
+
+    // AC2: the same in "Unread books", which stays the view
+    it("AC2: puts the cursor in Title after adding in the unread view, which stays", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+
+      const { location, page } = await addAndFollow(
+        agent,
+        await openAs(agent, "/?show=unread"),
+        dracula,
+      );
+
+      expect(location).toBe("/?show=unread");
+      expectCurrentView(page, "Unread books");
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expectTitleSelected(page);
+    });
+
+    // AC3: several books in a row, from the page that followed
+    it("AC3: puts the cursor in Title after each of two adds in a row", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+
+      const first = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+      expectTitleSelected(first.page);
+      const second = await addAndFollow(agent, first.page, {
+        title: "Ulysses",
+        author: "James Joyce",
+      });
+
+      expectTitleSelected(second.page);
+      expect(titles(second.page)).toEqual(["Ulysses", "Dracula", "Emma"]);
+    });
+
+    // AC4: opening the address selects nothing
+    it.each(["/", "/?show=unread"])("AC4: selects no box when %s is opened", async (path) => {
+      books.add("Emma", "Jane Austen");
+
+      expectNoBoxSelected(await openAs(browser(), path));
+    });
+
+    // AC5: reloading right after adding
+    it("AC5: selects no box when the page is reloaded after adding, and adds nothing again", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+      const { location, page } = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+      expectTitleSelected(page);
+
+      const reloaded = await openAs(agent, location);
+
+      expectNoBoxSelected(reloaded);
+      expect(titles(reloaded)).toEqual(["Dracula", "Emma"]);
+      expect(books.list()).toHaveLength(2);
+    });
+
+    // AC6: another action after adding
+    it("AC6: selects no box after marking a book, after the other view and after saving a book", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+      const { page } = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+      expectTitleSelected(page);
+
+      const marked = await clickAs(agent, page, "Emma", "Mark as read");
+      expectNoBoxSelected(marked);
+
+      const unread = await openAs(agent, hrefIn(marked, "Unread books"));
+      expectCurrentView(unread, "Unread books");
+      expectNoBoxSelected(unread);
+
+      const saved = await saveEmma(agent, await openAs(agent, "/"));
+      expectNoBoxSelected(saved);
+    });
+
+    // AC6 (b), (c): the action comes right after the add, without a reload in between
+    it("AC6: selects no box on the page after a mark that comes after an add", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+      await addAndFollow(agent, await openAs(agent, "/"), dracula);
+
+      const marked = await clickAs(agent, await openAs(agent, "/"), "Emma", "Mark as read");
+
+      expectNoBoxSelected(marked);
+    });
+
+    // AC7: the actions without an add before
+    it("AC7: selects no box after marking, cancelling an edit and removing, without an add before", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+
+      const marked = await clickAs(agent, await openAs(agent, "/"), "Emma", "Mark as read");
+      expectNoBoxSelected(marked);
+
+      const edit = await openAs(agent, hrefIn(item(marked, "Emma"), "Edit"));
+      expectNoBoxSelected(await openAs(agent, hrefIn(edit, "Cancel")));
+
+      const remove = await openAs(agent, hrefIn(item(marked, "Emma"), "Remove"));
+      const form = forms(remove).find((candidate) => button("Remove").test(candidate))!;
+      const response = await agent
+        .post(/action="([^"]*)"/.exec(form)![1]!.replaceAll("&amp;", "&"))
+        .type("form")
+        .send(hiddenFields(form))
+        .expect(303);
+      const emptied = await openAs(agent, response.headers.location!);
+      expect(emptied).toContain(noBooks);
+      expectNoBoxSelected(emptied);
+    });
+
+    // AC8: a failed add, then a successful one
+    it("AC8: selects no box after a refused add and keeps the title, then selects Title after a good one", async () => {
+      const agent = browser();
+      const start = await openAs(agent, "/");
+      const { form, action } = addForm(start);
+
+      const refused = await agent
+        .post(action)
+        .type("form")
+        .send({ ...hiddenFields(form), title: "Ulysses", author: "" })
+        .expect(400);
+
+      expect(refused.text).toContain("Please enter an author.");
+      expect(refused.text).toMatch(/<input name="title" value="Ulysses"/);
+      expectNoBoxSelected(refused.text);
+
+      const { page } = await addAndFollow(agent, refused.text, {
+        title: "Ulysses",
+        author: "James Joyce",
+      });
+      expectTitleSelected(page);
+    });
+
+    // AC9: a book that is already on the list
+    it("AC9: selects no box when the book is already on the list", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+      const { form, action } = addForm(await openAs(agent, "/"));
+
+      const refused = await agent
+        .post(action)
+        .type("form")
+        .send({ ...hiddenFields(form), title: "Emma", author: "Jane Austen" })
+        .expect(400);
+
+      expect(refused.text).toContain("already on your list");
+      expectNoBoxSelected(refused.text);
+    });
+
+    // AC10: the first book on an empty list
+    it("AC10: puts the cursor in Title after the first book on an empty list", async () => {
+      const agent = browser();
+      const start = await openAs(agent, "/");
+      expect(start).toContain(noBooks);
+
+      const { page } = await addAndFollow(agent, start, {
+        title: "Emma",
+        author: "Jane Austen",
+      });
+
+      expect(titles(page)).toEqual(["Emma"]);
+      expectTitleSelected(page);
+    });
+
+    // AC11: the address stays, and the other pages select nothing
+    it("AC11: redirects to / after adding, and selects no box on Edit and Remove afterwards", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+      const { location, page } = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+      expect(location).toBe("/");
+      expectTitleSelected(page);
+
+      const edit = await openAs(agent, hrefIn(item(page, "Dracula"), "Edit"));
+      expect(edit).toContain("Edit a book");
+      expectNoBoxSelected(edit);
+
+      const remove = await openAs(agent, hrefIn(item(page, "Dracula"), "Remove"));
+      expect(remove).toContain("Remove this book?");
+      expectNoBoxSelected(remove);
+    });
+
+    // Edge case: the cursor goes to the browser that added, not to every visitor
+    it("selects no box for another browser that opens the list after an add", async () => {
+      const adder = browser();
+      await addAndFollow(adder, await openAs(adder, "/"), dracula);
+
+      expectNoBoxSelected(await openAs(browser(), "/"));
+    });
+
+    // Edge case: a page left open during the update has a form without "show"
+    it("puts the cursor in Title after an add from a form without the view", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+
+      const response = await agent.post("/books").type("form").send(dracula).expect(303);
+
+      const page = await openAs(agent, response.headers.location!);
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expectTitleSelected(page);
+    });
+  });
 });
 
 describe("#28: the title in the browser tab", () => {
