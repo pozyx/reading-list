@@ -67,7 +67,7 @@ export function renderRemovePage(book: Book, view: View): string {
         <span class="author">${escapeHtml(book.author)}</span>
         ${renderEdition(book)}
       </p>
-      <p>This can't be undone.</p>
+      <p>You can't undo this.</p>
       <form method="post" action="${bookUrl(book.id, "remove", view)}">
         <button type="submit">Remove</button>
         <a class="cancel" href="${viewUrl(view)}">Cancel</a>

@@ -85,7 +85,7 @@ Shaped by [#21](work/21-edit-remove/spec.md).
 Shaped by [#21](work/21-edit-remove/spec.md).
 
 - **"Remove"** at a book opens the page "Remove this book?", which names the book by title, author and edition and says
-  "This can't be undone." Opening it removes nothing. Only its button "Remove" removes the book; "Cancel" doesn't. The
+  "You can't undo this." Opening it removes nothing. Only its button "Remove" removes the book; "Cancel" doesn't. The
   browser tab says "Remove this book? - Reading list" ([#28](https://github.com/pozyx/reading-list/issues/28)).
 - **Afterwards,** both lead back to the list in the view the user came from. Without books left, it says "No books yet.
   Add the first one."
