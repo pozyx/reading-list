@@ -3,6 +3,9 @@
 Status: draft
 Spec: [spec.md](spec.md). Made in plan mode.
 
+> **Outdated:** written before #21, #22 and #23 were split off. It still covers all four, and its AC numbers are those of the
+> old spec. Cut it down to the current spec before asking for approval, then remove this note.
+
 ## Context
 
 A long list is hard to work with: it has one order, no search, books can't be corrected or removed, and there is no way
