@@ -1,6 +1,6 @@
 {
   "name": "reading-list",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "A small web app for the books you want to read",
   "type": "module",
