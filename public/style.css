@@ -102,8 +102,10 @@ nav a[aria-current] {
   color: #1f5f8b;
 }
 
+/* Level with the button next to it. */
 .cancel {
-  align-self: center;
+  padding: 0.5rem 0;
+  border: 1px solid transparent;
 }
 
 h2 {
