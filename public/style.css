@@ -84,6 +84,15 @@ nav a[aria-current] {
   overflow-wrap: anywhere;
 }
 
+/* On a phone, the actions go below the book, so a long title has the full width. */
+@media (max-width: 30rem) {
+  .books li {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+}
+
 .books form {
   flex: none;
   margin: 0;

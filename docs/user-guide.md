@@ -40,7 +40,7 @@ Clicked the wrong one, or want to read a book again? Go to **All books** and cli
 
 ## Correct a book
 
-Made a typing mistake? Click **Edit** next to the book. Change its title, author or edition and click **Save**. The book
+Made a typing mistake? Click **Edit** at the book. Change its title, author or edition and click **Save**. The book
 keeps its place in the list and its read mark. **Cancel** takes you back without a change.
 
 The same rules as for adding apply: title and author are needed, and you can't turn a book into one that is already on
@@ -48,5 +48,5 @@ your list. Then the page says what is wrong and keeps what you typed.
 
 ## Remove a book
 
-Click **Remove** next to the book. The app asks first and names the book; click **Remove** there to remove it, or
+Click **Remove** at the book. The app asks first and names the book; click **Remove** there to remove it, or
 **Cancel** to keep it. A removed book can't be brought back, but you can add it again.
