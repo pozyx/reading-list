@@ -10,13 +10,17 @@ export function createApp(books: BookService): Express {
 
   function page(
     view: View,
-    form: Pick<PageData, "error" | "title" | "author" | "edition"> = {},
+    form: Pick<PageData, "error" | "title" | "author" | "edition" | "focusTitle"> = {},
   ): string {
     return renderPage({ books: books.list(view), view, isEmpty: books.isEmpty(), ...form });
   }
 
+  // Right after a book was added, the list puts the cursor in "Title", so that the next one can be typed at once.
+  // The cookie says so only once: a reload or any later visit selects no box.
   app.get("/", (request, response) => {
-    response.send(page(toView(request.query.show)));
+    const justAdded = ADDED_COOKIE.test(request.headers.cookie ?? "");
+    if (justAdded) response.clearCookie("added", { path: "/" });
+    response.send(page(toView(request.query.show), { focusTitle: justAdded }));
   });
 
   // After a failed add, this is the address in the address bar; opening it again leads back to the list.
@@ -32,6 +36,7 @@ export function createApp(books: BookService): Express {
     const edition = String(request.body?.edition ?? "");
     try {
       books.add(title, author, edition);
+      response.cookie("added", "1", { path: "/", httpOnly: true, sameSite: "lax" });
       response.redirect(303, viewUrl(view));
     } catch (error) {
       if (!(error instanceof InvalidBookError)) throw error;
@@ -89,6 +94,9 @@ export function createApp(books: BookService): Express {
 
   return app;
 }
+
+/** The cookie that a successful add leaves for the list that follows it. */
+const ADDED_COOKIE = /(?:^|;\s*)added=1(?:;|$)/;
 
 /** The view named in an address or a form; anything unknown means all books. */
 function toView(show: unknown): View {

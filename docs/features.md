@@ -45,11 +45,13 @@ Shaped by [#3](work/3-read-books/spec.md).
 
 ## Adding a book
 
-Shaped by [#5](work/5-reload-error/spec.md) and [#11](work/11-duplicate-books/spec.md).
+Shaped by [#5](work/5-reload-error/spec.md), [#11](work/11-duplicate-books/spec.md) and [#33](work/33-add-in-a-row/spec.md).
 
 - **Fields:** title and author, both required, and the edition, which is optional and in the user's own words, such as
   "2nd edition". Spaces around them are removed; an edition of only spaces counts as none.
-- **After adding:** the page loads again in the same view, with the new book on top and an empty form.
+- **After adding:** the page loads again in the same view, with the new book on top and an empty form. The cursor is in
+  "Title", so the next book can be typed at once. Only then: opening or reloading the list in any other way, and the
+  page after an error, select no box (on a phone, the keyboard stays closed).
 - **Missing title:** "Please enter a title." This also counts when the title is only spaces.
 - **Missing author:** "Please enter an author." When both are missing, only the message about the title appears.
 - **After an error:** nothing is saved, the form keeps what was typed, and the view stays the same.

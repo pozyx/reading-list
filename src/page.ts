@@ -9,6 +9,8 @@ export interface PageData {
   title?: string;
   author?: string;
   edition?: string;
+  /** Puts the cursor in "Title", right after a book was added. */
+  focusTitle?: boolean;
 }
 
 /** The address of a view. */
@@ -22,9 +24,9 @@ function addUrl(view: View): string {
 }
 
 export function renderPage(data: PageData): string {
-  const { books, view, isEmpty, error, title = "", author = "", edition = "" } = data;
+  const { books, view, isEmpty, error, title = "", author = "", edition = "", focusTitle } = data;
   return renderFrame(`<form method="post" action="${addUrl(view)}">
-        ${renderBookFields({ title, author, edition })}
+        ${renderBookFields({ title, author, edition }, focusTitle)}
         <button type="submit">Add</button>
       </form>
       ${renderError(error)}
@@ -98,8 +100,11 @@ function renderFrame(content: string, pageName?: string): string {
 </html>`;
 }
 
-function renderBookFields(fields: { title: string; author: string; edition: string }): string {
-  return `<label>Title <input name="title" value="${escapeHtml(fields.title)}" /></label>
+function renderBookFields(
+  fields: { title: string; author: string; edition: string },
+  focusTitle = false,
+): string {
+  return `<label>Title <input name="title" value="${escapeHtml(fields.title)}"${focusTitle ? " autofocus" : ""} /></label>
         <label>Author <input name="author" value="${escapeHtml(fields.author)}" /></label>
         <label>Edition (optional) <input name="edition" value="${escapeHtml(fields.edition)}" /></label>`;
 }
