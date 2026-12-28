@@ -14,8 +14,8 @@ are in [features.md](features.md).) How to install and start it is in the [READM
 4. Click **Add**.
 
 The book appears at the top of the list, and the cursor is already in **Title**: to add more books, just type the next
-one (press Tab to go to **Author**, and Enter to add it). If something is missing, the page says "Please enter a title." or "Please enter
-an author." What you typed stays in the form, so fill in the rest and click **Add** again.
+one (press Tab to go to **Author**, and Enter to add it). If something is missing, the page says "Please enter a title."
+or "Please enter an author." What you typed stays in the form, so fill in the rest and click **Add** again.
 
 You can't add the same edition of a book twice. If it's already there, the page says "This book is already on your list.
 If yours is another edition, enter it under "Edition"." Can't see it? You may be in **Unread books** and have read it
