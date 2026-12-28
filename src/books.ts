@@ -50,30 +50,9 @@ export class BookService {
     const cleanAuthor = author.trim();
     if (!cleanTitle) throw new InvalidBookError("Please enter a title.");
     if (!cleanAuthor) throw new InvalidBookError("Please enter an author.");
-    if (this.has(cleanTitle, cleanAuthor)) {
-      throw new InvalidBookError("This book is already on your list.");
-    }
 
     this.db
       .prepare("INSERT INTO books (title, author, added_at) VALUES (?, ?, ?)")
       .run(cleanTitle, cleanAuthor, new Date().toISOString());
   }
-
-  /** Whether the book is on the list, read or unread. */
-  private has(title: string, author: string): boolean {
-    // Compared here because SQLite ignores case only for the letters A to Z, not for "Č" or "É".
-    return this.list().some(
-      (book) => isSameText(book.title, title) && isSameText(book.author, author),
-    );
-  }
-}
-
-/** Whether two texts differ at most in capital letters, extra spaces or how accented letters are stored. */
-function isSameText(a: string, b: string): boolean {
-  return comparable(a) === comparable(b);
-}
-
-function comparable(text: string): string {
-  // The page shows several spaces as one. An accented letter can be one character or a letter plus an accent.
-  return text.replace(/\s+/g, " ").toLowerCase().normalize("NFC");
 }
