@@ -1,6 +1,7 @@
 # Review: Show when a book was read (#17)
 
 PR: [#18](https://github.com/pozyx/reading-list/pull/18)
+Undone on 2026-12-28: the app should not keep when someone read a book
 Reviewed: `3918430`
 Approved for merge by Martin on 2026-12-28 (in chat)
 

@@ -8,8 +8,6 @@ export interface Book {
   edition: string;
   addedAt: string;
   isRead: boolean;
-  /** The local day it was marked as read, as "YYYY-MM-DD"; null when no date is known. */
-  readOn: string | null;
 }
 
 export class InvalidBookError extends Error {}
@@ -27,18 +25,19 @@ export class BookService {
     const filter = view === "unread" ? "WHERE is_read = 0" : "";
     return this.db
       .prepare(
-        `SELECT id, title, author, edition, added_at, is_read, read_on FROM books ${filter} ORDER BY id DESC`,
+        `SELECT id, title, author, edition, added_at, is_read FROM books ${filter} ORDER BY id DESC`,
       )
       .all()
-      .map((row) => ({
-        id: Number(row.id),
-        title: String(row.title),
-        author: String(row.author),
-        edition: String(row.edition),
-        addedAt: String(row.added_at),
-        isRead: row.is_read === 1,
-        readOn: row.read_on === null ? null : String(row.read_on),
-      }));
+      .map(toBook);
+  }
+
+  /** One book; throws `BookNotFoundError` when there is no book with this id. */
+  get(id: number): Book {
+    const row = this.db
+      .prepare("SELECT id, title, author, edition, added_at, is_read FROM books WHERE id = ?")
+      .get(id);
+    if (row === undefined) throw new BookNotFoundError("Book not found.");
+    return toBook(row);
   }
 
   /** Whether there are no books at all, read or unread. */
@@ -46,45 +45,80 @@ export class BookService {
     return this.db.prepare("SELECT 1 FROM books LIMIT 1").get() === undefined;
   }
 
-  /** Marking a book as read stores today's date, unless it was read already: then it keeps what it has. */
   setRead(id: number, isRead: boolean): void {
-    const { changes } = isRead
-      ? this.db
-          .prepare(
-            "UPDATE books SET is_read = 1, read_on = CASE is_read WHEN 1 THEN read_on ELSE ? END WHERE id = ?",
-          )
-          .run(localDay(new Date()), id)
-      : this.db.prepare("UPDATE books SET is_read = 0, read_on = NULL WHERE id = ?").run(id);
+    const { changes } = this.db
+      .prepare("UPDATE books SET is_read = ? WHERE id = ?")
+      .run(isRead ? 1 : 0, id);
     if (changes === 0) throw new BookNotFoundError("Book not found.");
   }
 
   add(title: string, author: string, edition = ""): void {
-    const cleanTitle = title.trim();
-    const cleanAuthor = author.trim();
-    const cleanEdition = edition.trim();
-    if (!cleanTitle) throw new InvalidBookError("Please enter a title.");
-    if (!cleanAuthor) throw new InvalidBookError("Please enter an author.");
-    if (this.has(cleanTitle, cleanAuthor, cleanEdition)) {
+    const book = this.check(title, author, edition);
+    this.db
+      .prepare("INSERT INTO books (title, author, edition, added_at) VALUES (?, ?, ?, ?)")
+      .run(book.title, book.author, book.edition, new Date().toISOString());
+  }
+
+  /** Corrects the title, author and edition of a book, by the rules of adding one. Its read mark and place stay. */
+  update(id: number, title: string, author: string, edition = ""): void {
+    // A book that is gone can't be corrected, whatever was typed.
+    const current = this.get(id);
+    const book = this.check(title, author, edition, current);
+    this.db
+      .prepare("UPDATE books SET title = ?, author = ?, edition = ? WHERE id = ?")
+      .run(book.title, book.author, book.edition, id);
+  }
+
+  remove(id: number): void {
+    const { changes } = this.db.prepare("DELETE FROM books WHERE id = ?").run(id);
+    if (changes === 0) throw new BookNotFoundError("Book not found.");
+  }
+
+  /**
+   * The texts without the spaces around them, after the rules of a book on the list. A book being corrected is
+   * compared only with the other books, and one that stays the same book is never refused: duplicates from before #11
+   * can still be saved.
+   */
+  private check(title: string, author: string, edition: string, current?: Book): BookText {
+    const clean = { title: title.trim(), author: author.trim(), edition: edition.trim() };
+    if (!clean.title) throw new InvalidBookError("Please enter a title.");
+    if (!clean.author) throw new InvalidBookError("Please enter an author.");
+    if (current && isSameBook(current, clean)) return clean;
+    if (this.has(clean, current?.id)) {
       throw new InvalidBookError(
         'This book is already on your list. If yours is another edition, enter it under "Edition".',
       );
     }
-
-    this.db
-      .prepare("INSERT INTO books (title, author, edition, added_at) VALUES (?, ?, ?, ?)")
-      .run(cleanTitle, cleanAuthor, cleanEdition, new Date().toISOString());
+    return clean;
   }
 
-  /** Whether this edition of the book is on the list, read or unread. */
-  private has(title: string, author: string, edition: string): boolean {
+  /** Whether this edition of the book is on the list, read or unread, leaving out the book `exceptId`. */
+  private has(book: BookText, exceptId?: number): boolean {
     // Compared here because SQLite ignores case only for the letters A to Z, not for "Č" or "É".
-    return this.list().some(
-      (book) =>
-        isSameText(book.title, title) &&
-        isSameText(book.author, author) &&
-        isSameText(book.edition, edition),
-    );
+    return this.list().some((other) => other.id !== exceptId && isSameBook(other, book));
   }
+}
+
+type BookText = Pick<Book, "title" | "author" | "edition">;
+
+/** Whether two books have the same title, author and edition, by the comparison below. */
+function isSameBook(a: BookText, b: BookText): boolean {
+  return (
+    isSameText(a.title, b.title) &&
+    isSameText(a.author, b.author) &&
+    isSameText(a.edition, b.edition)
+  );
+}
+
+function toBook(row: Record<string, unknown>): Book {
+  return {
+    id: Number(row.id),
+    title: String(row.title),
+    author: String(row.author),
+    edition: String(row.edition),
+    addedAt: String(row.added_at),
+    isRead: row.is_read === 1,
+  };
 }
 
 /** Whether two texts differ at most in capital letters, extra spaces or how accented letters are stored. */
@@ -95,11 +129,4 @@ function isSameText(a: string, b: string): boolean {
 function comparable(text: string): string {
   // The page shows several spaces as one. An accented letter can be one character or a letter plus an accent.
   return text.replace(/\s+/g, " ").toLowerCase().normalize("NFC");
-}
-
-/** The day in the local time zone, as "YYYY-MM-DD". (toISOString would give the day in UTC.) */
-function localDay(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
 }

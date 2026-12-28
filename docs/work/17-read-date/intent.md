@@ -1,6 +1,6 @@
 # Intent: Show when a book was read (#17)
 
-Status: approved by Martin on 2026-12-28 (in chat)
+Status: dropped on 2026-12-28: the app should not keep when someone read a book
 Issue: [#17](https://github.com/pozyx/reading-list/issues/17)
 
 ## Problem

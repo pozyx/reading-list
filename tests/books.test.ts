@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { BookNotFoundError, BookService, InvalidBookError } from "../src/books.js";
 import { openDatabase } from "../src/database.js";
 
@@ -227,93 +227,202 @@ describe("BookService", () => {
       expect(books.list()).toMatchObject([{ edition }, { edition: "100% new" }]);
     });
   });
+});
 
-  describe("#17: the date a book was marked as read", () => {
-    const timeZone = process.env.TZ;
+describe("#21: correcting and removing a book", () => {
+  let db: DatabaseSync;
+  let books: BookService;
 
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      setDay(2026, 12, 28);
+  const alreadyListed =
+    'This book is already on your list. If yours is another edition, enter it under "Edition".';
+
+  beforeEach(() => {
+    db = openDatabase(":memory:");
+    books = new BookService(db);
+  });
+
+  function idOf(title: string): number {
+    return books.list().find((book) => book.title === title)!.id;
+  }
+
+  function threeBooks(): void {
+    books.add("Emma", "Jane Austen");
+    books.add("R.U.R.", "Karel Čapek", "2nd edition");
+    books.add("Dracula", "Bram Stoker");
+    books.setRead(idOf("R.U.R."), true);
+    books.setRead(idOf("Dracula"), true);
+  }
+
+  /** Puts a book straight into the database, as before duplicates were refused. */
+  function insert(title: string, author: string): number {
+    const { lastInsertRowid } = db
+      .prepare("INSERT INTO books (title, author, added_at) VALUES (?, ?, ?)")
+      .run(title, author, new Date().toISOString());
+    return Number(lastInsertRowid);
+  }
+
+  function titles(): string[] {
+    return books.list().map((book) => book.title);
+  }
+
+  // AC1: get returns the book
+  it("AC1: gets a book with all its values", () => {
+    threeBooks();
+
+    expect(books.get(idOf("R.U.R."))).toMatchObject({
+      title: "R.U.R.",
+      author: "Karel Čapek",
+      edition: "2nd edition",
+      isRead: true,
     });
+  });
 
-    afterEach(() => {
-      vi.useRealTimers();
-      if (timeZone === undefined) delete process.env.TZ;
-      else process.env.TZ = timeZone;
+  // AC1: trimmed, read mark and place stay
+  it("AC1: updates title, author and edition, trimmed, and keeps the read mark and the place", () => {
+    threeBooks();
+    const id = idOf("R.U.R.");
+    const before = books.get(id);
+
+    books.update(id, "RUR", " K. Čapek ", "");
+
+    expect(books.get(id)).toEqual({
+      ...before,
+      title: "RUR",
+      author: "K. Čapek",
+      edition: "",
     });
+    expect(titles()).toEqual(["Dracula", "RUR", "Emma"]);
+  });
 
-    /** Sets the clock to noon local time. The month counts from 1. */
-    function setDay(year: number, month: number, day: number): void {
-      vi.setSystemTime(new Date(year, month - 1, day, 12));
-    }
+  // AC2
+  it.each([
+    ["", "J. Austen", "Please enter a title."],
+    ["   ", "J. Austen", "Please enter a title."],
+    ["Emma", "   ", "Please enter an author."],
+    ["", "", "Please enter a title."],
+  ])("AC2: refuses title %j and author %j with its message", (title, author, message) => {
+    threeBooks();
+    const id = idOf("Emma");
 
-    // AC4: marking as unread removes the date
-    it("AC4: removes the date when a book is marked as unread", () => {
-      books.add("Emma", "Jane Austen");
-      books.setRead(idOf("Emma"), true);
-      expect(books.list()).toMatchObject([{ isRead: true, readOn: "2026-12-28" }]);
+    expect(() => books.update(id, title, author)).toThrow(new InvalidBookError(message));
+    expect(books.get(id)).toMatchObject({ title: "Emma", author: "Jane Austen" });
+  });
 
-      books.setRead(idOf("Emma"), false);
+  // AC3
+  it("AC3: refuses a change into another book, ignoring capitals, and accepts another edition", () => {
+    threeBooks();
+    const id = idOf("Emma");
 
-      expect(books.list()).toMatchObject([{ isRead: false, readOn: null }]);
-    });
+    expect(() => books.update(id, "DRACULA", "bram stoker")).toThrow(
+      new InvalidBookError(alreadyListed),
+    );
+    expect(books.get(id)).toMatchObject({ title: "Emma", author: "Jane Austen" });
 
-    // AC5: marking again after unread gives the new day
-    it("AC5: gives the date of the new day when a book is marked as read again", () => {
-      books.add("Emma", "Jane Austen");
-      books.setRead(idOf("Emma"), true);
-      books.setRead(idOf("Emma"), false);
+    books.update(id, "DRACULA", "bram stoker", "2nd edition");
+    expect(books.get(id)).toMatchObject({ title: "DRACULA", edition: "2nd edition" });
+  });
 
-      setDay(2027, 1, 3);
-      books.setRead(idOf("Emma"), true);
+  // AC4
+  it("AC4: saves a book with only its capital letters changed, and one without a change", () => {
+    books.add("emma", "Jane Austen");
+    const id = idOf("emma");
 
-      expect(books.list()).toMatchObject([{ isRead: true, readOn: "2027-01-03" }]);
-    });
+    books.update(id, "Emma", "Jane Austen");
+    expect(books.get(id).title).toBe("Emma");
 
-    // AC6: marking a read book again keeps the first date
-    it("AC6: keeps the first date when a read book is marked as read again", () => {
-      books.add("Emma", "Jane Austen");
-      books.setRead(idOf("Emma"), true);
+    books.update(id, "Emma", "Jane Austen");
+    expect(books.get(id).title).toBe("Emma");
+  });
 
-      setDay(2027, 1, 3);
-      books.setRead(idOf("Emma"), true);
+  // Edge case: accents
+  it("AC3: treats an author without the accent as another author", () => {
+    threeBooks();
+    const id = idOf("Emma");
 
-      expect(books.list()).toMatchObject([{ isRead: true, readOn: "2026-12-28" }]);
-    });
+    books.update(id, "R.U.R.", "Karel Capek", "2nd edition");
 
-    // AC11: the local day around midnight, also where the day in UTC is another one
-    it("AC11: takes the local day on both sides of midnight in Europe/Prague", () => {
-      process.env.TZ = "Europe/Prague";
-      // The time zone really changed: one hour ahead of UTC in winter.
-      expect(new Date("2026-12-28T12:00:00Z").getTimezoneOffset()).toBe(-60);
-      books.add("Emma", "Jane Austen");
-      books.add("Dracula", "Bram Stoker");
+    expect(books.get(id).author).toBe("Karel Capek");
+  });
 
-      vi.setSystemTime(new Date("2026-12-28T23:59:59+01:00"));
-      books.setRead(idOf("Emma"), true);
-      // 29 December in Prague, still 28 December in UTC.
-      vi.setSystemTime(new Date("2026-12-29T00:00:00+01:00"));
-      books.setRead(idOf("Dracula"), true);
+  // Edge case: an edition of only spaces
+  it("AC9: counts an edition of only spaces as none", () => {
+    threeBooks();
+    const id = idOf("R.U.R.");
 
-      expect(books.list()).toMatchObject([
-        { title: "Dracula", readOn: "2026-12-29" },
-        { title: "Emma", readOn: "2026-12-28" },
-      ]);
-    });
+    books.update(id, "R.U.R.", "Karel Čapek", "   ");
 
-    // AC14: two equal books have their own dates
-    it("AC14: gives each of two equal books its own date", () => {
-      // Put straight into the database, as before the update: add refuses the second one (#11).
-      const insert = db.prepare("INSERT INTO books (title, author, added_at) VALUES (?, ?, ?)");
-      insert.run("Emma", "Jane Austen", "2026-01-01T10:00:00.000Z");
-      insert.run("Emma", "Jane Austen", "2026-01-02T10:00:00.000Z");
-      const [upper, lower] = books.list();
+    expect(books.get(id).edition).toBe("");
+  });
 
-      books.setRead(upper!.id, true);
-      setDay(2027, 1, 3);
-      books.setRead(lower!.id, true);
+  // AC6: duplicates from before #11
+  it("AC6: saves one of two equal books without a change, and with another edition", () => {
+    const older = insert("Emma", "Jane Austen");
+    const newer = insert("Emma", "Jane Austen");
 
-      expect(books.list()).toMatchObject([{ readOn: "2026-12-28" }, { readOn: "2027-01-03" }]);
-    });
+    books.update(newer, "Emma", "Jane Austen");
+    books.update(newer, "Emma", "Jane Austen", "2nd edition");
+
+    expect(books.get(newer).edition).toBe("2nd edition");
+    expect(books.get(older)).toMatchObject({ title: "Emma", author: "Jane Austen", edition: "" });
+  });
+
+  // AC10
+  it("AC10: removes a book and only that one", () => {
+    threeBooks();
+
+    books.remove(idOf("R.U.R."));
+
+    expect(titles()).toEqual(["Dracula", "Emma"]);
+  });
+
+  // AC12
+  it("AC12: adds a removed book again as a new, unread book on top", () => {
+    books.add("Emma", "Jane Austen");
+    books.add("Dracula", "Bram Stoker");
+    books.setRead(idOf("Emma"), true);
+
+    books.remove(idOf("Emma"));
+    books.add("Emma", "Jane Austen");
+
+    expect(titles()).toEqual(["Emma", "Dracula"]);
+    expect(books.get(idOf("Emma")).isRead).toBe(false);
+  });
+
+  // AC13
+  it("AC13: leaves the older of two equal books when the newer is removed", () => {
+    const older = insert("Emma", "Jane Austen");
+    const newer = insert("Emma", "Jane Austen");
+
+    books.remove(newer);
+
+    expect(books.list().map((book) => book.id)).toEqual([older]);
+  });
+
+  // AC14
+  it("AC14: answers book not found for a removed book, and a new book never takes its id", () => {
+    threeBooks();
+    const gone = idOf("Dracula");
+    db.prepare("DELETE FROM books WHERE id = ?").run(gone);
+    books.add("Persuasion", "Jane Austen");
+    const persuasion = idOf("Persuasion");
+    const before = books.get(persuasion);
+
+    expect(persuasion).not.toBe(gone);
+    expect(() => books.get(gone)).toThrow(BookNotFoundError);
+    expect(() => books.update(gone, "Dracula", "Bram Stoker", "x")).toThrow(BookNotFoundError);
+    expect(() => books.update(gone, "", "")).toThrow(BookNotFoundError);
+    expect(() => books.remove(gone)).toThrow(BookNotFoundError);
+    expect(() => books.setRead(gone, true)).toThrow(BookNotFoundError);
+    expect(books.get(persuasion)).toEqual(before);
+    expect(before.isRead).toBe(false);
+  });
+
+  // AC15: an id that is not a number
+  it("AC15: answers book not found for an id that is not a number", () => {
+    threeBooks();
+
+    expect(() => books.get(Number("abc"))).toThrow(BookNotFoundError);
+    expect(() => books.remove(Number("abc"))).toThrow(BookNotFoundError);
+    expect(titles()).toHaveLength(3);
   });
 });

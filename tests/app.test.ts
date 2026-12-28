@@ -1,11 +1,11 @@
+import type { DatabaseSync } from "node:sqlite";
 import request from "supertest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { BookService } from "../src/books.js";
 import { openDatabase } from "../src/database.js";
 
-// Only the beginning: a read book may have a date after "Read".
-const readMark = '<span class="read">Read';
+const readMark = '<span class="read">Read</span>';
 const noBooks = "No books yet. Add the first one.";
 const noUnreadBooks = "No unread books.";
 
@@ -808,197 +808,709 @@ describe("the page", () => {
     });
   });
 
-  describe("#17: the date a book was marked as read", () => {
-    const timeZone = process.env.TZ;
-    let db: ReturnType<typeof openDatabase>;
+  describe("#21: correcting and removing a book", () => {
+    const alreadyListed =
+      "This book is already on your list. If yours is another edition, enter it under &quot;Edition&quot;.";
+    const notFound = "Book not found.";
+    const undone = /This can(?:'|&#39;|&rsquo;|’)t be undone\./;
+    let db: DatabaseSync;
 
     beforeEach(() => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      setDay(2026, 12, 28);
       db = openDatabase(":memory:");
       books = new BookService(db);
       app = createApp(books);
     });
 
-    afterEach(() => {
-      vi.useRealTimers();
-      if (timeZone === undefined) delete process.env.TZ;
-      else process.env.TZ = timeZone;
-    });
-
-    /** Sets the clock to noon local time. The month counts from 1. */
-    function setDay(year: number, month: number, day: number): void {
-      vi.setSystemTime(new Date(year, month - 1, day, 12));
+    function idOf(title: string): number {
+      return books.list().find((book) => book.title === title)!.id;
     }
 
-    /** What the read mark in this list item says, or undefined without a mark. */
-    function mark(listItem: string): string | undefined {
-      return /<span class="read">(.*?)<\/span>/.exec(listItem)?.[1]?.trim();
-    }
-
-    /** The list item shows neither "Read" nor a date. */
-    function expectNoMark(listItem: string): void {
-      expect(mark(listItem)).toBeUndefined();
-      expect(listItem).not.toMatch(/\bRead\b|\b20\d\d\b/);
-    }
-
-    function pathOf(title: string, action: "read" | "unread"): string {
-      return `/books/${books.list().find((book) => book.title === title)!.id}/${action}`;
-    }
-
-    // AC1: marking shows the date
-    it('AC1: shows "Read on" and the date after "Mark as read"', async () => {
+    function threeBooks(): void {
       books.add("Emma", "Jane Austen");
-
-      const response = await click(await open("/"), "Emma", "Mark as read").expect(303);
-
-      expect(response.headers.location).toBe("/");
-      const page = await open("/");
-      expectCurrentView(page, "All books");
-      expect(mark(item(page, "Emma"))).toBe("Read on 28 Dec 2026");
-    });
-
-    // AC2: the date stays on later days
-    it("AC2: shows the same date on a later day", async () => {
-      books.add("Emma", "Jane Austen");
-      markAsRead("Emma");
-
-      setDay(2027, 1, 3);
-
-      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 28 Dec 2026");
-    });
-
-    // AC3: day without a leading zero, short month, year with four digits
-    it("AC3: writes the day without a leading zero and the month as three letters", async () => {
-      books.add("Emma", "Jane Austen");
+      books.add("R.U.R.", "Karel Čapek", "2nd edition");
       books.add("Dracula", "Bram Stoker");
-      setDay(2027, 1, 5);
-      markAsRead("Emma");
-      setDay(2027, 9, 30);
+      markAsRead("R.U.R.");
       markAsRead("Dracula");
+    }
 
-      const page = await open("/");
+    function unescape(text: string): string {
+      return text
+        .replaceAll("&lt;", "<")
+        .replaceAll("&gt;", ">")
+        .replaceAll("&quot;", '"')
+        .replaceAll("&#39;", "'")
+        .replaceAll("&amp;", "&");
+    }
 
-      expect(mark(item(page, "Emma"))).toBe("Read on 5 Jan 2027");
-      expect(mark(item(page, "Dracula"))).toBe("Read on 30 Sep 2027");
-    });
+    function message(html: string): string | undefined {
+      return /<p[^>]*role="alert"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1];
+    }
 
-    // AC3: all twelve month names
-    it("AC3: names all twelve months", async () => {
-      const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
-      for (const [index, month] of months.entries()) {
-        books.add(month, "Someone");
-        setDay(2027, index + 1, 15);
-        markAsRead(month);
-      }
+    /** The address a link with this text leads to. */
+    function hrefOf(html: string, text: string): string {
+      return unescape(/href="([^"]*)"/.exec(link(html, text))![1]!);
+    }
 
-      const page = await open("/");
+    /** Opens the page behind the link "Edit" or "Remove" of a book in the list. */
+    function openPage(list: string, title: string, text: "Edit" | "Remove"): Promise<string> {
+      return open(hrefOf(item(list, title), text));
+    }
 
-      expect(months.map((month) => mark(item(page, month)))).toEqual(
-        months.map((month) => `Read on 15 ${month} 2027`),
+    /** The form with this button on a page. */
+    function formOf(html: string, label: string): string {
+      const forms: string[] = html.match(/<form\b[\s\S]*?<\/form>/g) ?? [];
+      const form = forms.find((candidate) => button(label).test(candidate));
+      expect(form, `the form with the button "${label}"`).toBeDefined();
+      expect(form).toContain('method="post"');
+      return form!;
+    }
+
+    function actionOf(form: string): string {
+      return unescape(/action="([^"]*)"/.exec(form)![1]!);
+    }
+
+    /** What the boxes of the form of "Save" hold, as typed (not escaped). */
+    function boxes(html: string): Record<string, string> {
+      const inputs: string[] = formOf(html, "Save").match(/<input\b[^>]*>/g) ?? [];
+      return Object.fromEntries(
+        inputs
+          .filter((input) => !input.includes('type="hidden"'))
+          .map((input) => [
+            /name="([^"]*)"/.exec(input)![1]!,
+            unescape(/value="([^"]*)"/.exec(input)![1]!),
+          ]),
       );
+    }
+
+    /** Sends the form with this button, with what is in its boxes, changed by `typed`. */
+    function submit(html: string, label: string, typed: Record<string, string> = {}) {
+      const form = formOf(html, label);
+      const current = label === "Save" ? boxes(html) : {};
+      return request(app)
+        .post(actionOf(form))
+        .type("form")
+        .send({ ...hiddenFields(form), ...current, ...typed });
+    }
+
+    /** Sends only these fields to the address of the form with this button, as an old page would. */
+    function submitOnly(html: string, label: string, fields: Record<string, string>) {
+      const form = formOf(html, label);
+      return request(app)
+        .post(actionOf(form))
+        .type("form")
+        .send({ ...hiddenFields(form), ...fields });
+    }
+
+    function expectBook(title: string, author: string, edition: string): void {
+      const book = books.list().find((candidate) => candidate.title === title)!;
+      expect(book, `the book "${title}"`).toBeDefined();
+      expect(book).toMatchObject({ author, edition });
+    }
+
+    // AC1: the page shows the values, the changes are saved trimmed
+    it("AC1: opens Edit with the three values and saves a change, trimmed, in the same place", async () => {
+      threeBooks();
+      const list = await open("/");
+      const before = books.list();
+
+      const edit = await openPage(list, "R.U.R.", "Edit");
+      expect(edit).toContain("Edit a book");
+      expect(boxes(edit)).toEqual({
+        title: "R.U.R.",
+        author: "Karel Čapek",
+        edition: "2nd edition",
+      });
+      expect(link(edit, "Cancel")).toBeDefined();
+      expect(books.list()).toEqual(before);
+
+      const response = await submit(edit, "Save", {
+        title: "RUR",
+        author: " K. Čapek ",
+        edition: "",
+      }).expect(303);
+
+      const page = await open(response.headers.location!);
+      expect(titles(page)).toEqual(["Dracula", "RUR", "Emma"]);
+      expect(item(page, "RUR")).toContain("K. Čapek");
+      expect(item(page, "RUR")).not.toContain('class="edition"');
+      expect(item(page, "RUR")).toContain(readMark);
     });
 
-    // AC4: marking as unread removes "Read" and the date
-    it('AC4: shows neither "Read" nor a date after "Mark as unread"', async () => {
+    // AC2
+    it.each([
+      [{ title: "", author: "J. Austen" }, "Please enter a title."],
+      [{ title: "Emma", author: "   " }, "Please enter an author."],
+      [{ title: "", author: "" }, "Please enter a title."],
+    ])("AC2: refuses %j with the message and keeps what was typed", async (typed, expected) => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "Emma", "Edit");
+
+      const response = await submit(edit, "Save", typed).expect(400);
+
+      expect(message(response.text)).toBe(expected);
+      expect(response.text).toContain("Edit a book");
+      expect(boxes(response.text)).toMatchObject(typed);
+      expectBook("Emma", "Jane Austen", "");
+    });
+
+    // AC3
+    it("AC3: refuses a change into another book, then saves it with another edition", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "Emma", "Edit");
+
+      const response = await submit(edit, "Save", {
+        title: "DRACULA",
+        author: "bram stoker",
+      }).expect(400);
+
+      expect(message(response.text)).toBe(alreadyListed);
+      expect(boxes(response.text)).toMatchObject({ title: "DRACULA", author: "bram stoker" });
+      expectBook("Emma", "Jane Austen", "");
+
+      await submit(response.text, "Save", { edition: "2nd edition" }).expect(303);
+      expectBook("DRACULA", "bram stoker", "2nd edition");
+    });
+
+    // AC4
+    it("AC4: saves a book with only its capital letters changed, and one without a change", async () => {
+      books.add("emma", "Jane Austen");
+
+      const edit = await openPage(await open("/"), "emma", "Edit");
+      await submit(edit, "Save", { title: "Emma" }).expect(303);
+      expectBook("Emma", "Jane Austen", "");
+
+      const again = await openPage(await open("/"), "Emma", "Edit");
+      await submit(again, "Save").expect(303);
+      expectBook("Emma", "Jane Austen", "");
+    });
+
+    // AC5
+    it("AC5: leads back to Unread books after Save and after Cancel", async () => {
+      threeBooks();
+      const list = await open("/?show=unread");
+
+      const edit = await openPage(list, "Emma", "Edit");
+      expect(hrefOf(edit, "Cancel")).toBe("/?show=unread");
+      const cancelled = await open(hrefOf(edit, "Cancel"));
+      expectCurrentView(cancelled, "Unread books");
+      expectBook("Emma", "Jane Austen", "");
+
+      const saved = await submit(edit, "Save", { title: "Emma 2" }).expect(303);
+      expect(saved.headers.location).toBe("/?show=unread");
+    });
+
+    // AC5: the view survives an error
+    it("AC5: keeps Unread books in Cancel after an error", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/?show=unread"), "Emma", "Edit");
+
+      const response = await submit(edit, "Save", { title: "" }).expect(400);
+
+      expect(hrefOf(response.text, "Cancel")).toBe("/?show=unread");
+    });
+
+    // AC7
+    it("AC7: shows the stored book without the message when the address is opened again", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "Emma", "Edit");
+      const response = await submit(edit, "Save", { title: "", author: "J. Austen" }).expect(400);
+
+      const again = await open(actionOf(formOf(response.text, "Save")));
+
+      expect(again).toContain("Edit a book");
+      expect(message(again)).toBeUndefined();
+      expect(boxes(again)).toEqual({ title: "Emma", author: "Jane Austen", edition: "" });
+    });
+
+    // AC8
+    it("AC8: shows HTML and quotes in a title as text on Edit, Remove and after an error", async () => {
+      const title = '<b>Emma</b> "1"';
+      const escaped = "&lt;b&gt;Emma&lt;/b&gt; &quot;1&quot;";
+      books.add(title, "Jane Austen");
+      const list = await open("/");
+
+      const edit = await openPage(list, escaped, "Edit");
+      expect(edit).toContain(escaped);
+      expect(edit).not.toContain("<b>Emma</b>");
+      expect(boxes(edit).title).toBe(title);
+
+      const remove = await openPage(list, escaped, "Remove");
+      expect(remove).toContain(escaped);
+      expect(remove).not.toContain("<b>Emma</b>");
+
+      const refused = await submit(edit, "Save", { author: "" }).expect(400);
+      expect(refused.text).toContain(escaped);
+      expect(refused.text).not.toContain("<b>Emma</b>");
+      expect(boxes(refused.text).title).toBe(title);
+    });
+
+    // AC9
+    it("AC9: saves an edition of only spaces as none", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "R.U.R.", "Edit");
+
+      await submit(edit, "Save", { edition: " " }).expect(303);
+
+      expectBook("R.U.R.", "Karel Čapek", "");
+    });
+
+    // AC9
+    it("AC9: saves a book from a form without the edition as having none", async () => {
+      threeBooks();
+      const edit = await openPage(await open("/"), "R.U.R.", "Edit");
+
+      await submitOnly(edit, "Save", { title: "R.U.R.", author: "Karel Čapek" }).expect(303);
+
+      expectBook("R.U.R.", "Karel Čapek", "");
+    });
+
+    // AC10
+    it("AC10: asks first on Remove, and removes only with the button", async () => {
+      threeBooks();
+      const before = books.list();
+
+      const remove = await openPage(await open("/"), "R.U.R.", "Remove");
+
+      expect(remove).toContain("Remove this book?");
+      expect(remove).toContain("R.U.R.");
+      expect(remove).toContain("Karel Čapek");
+      expect(remove).toContain("2nd edition");
+      expect(remove).toMatch(undone);
+      expect(link(remove, "Cancel")).toBeDefined();
+      expect(books.list()).toEqual(before);
+
+      const response = await submit(remove, "Remove").expect(303);
+
+      const page = await open(response.headers.location!);
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expect(page).toContain("2 books");
+    });
+
+    // AC11
+    it("AC11: leads back to Unread books after Cancel and after Remove", async () => {
+      threeBooks();
+      const remove = await openPage(await open("/?show=unread"), "Emma", "Remove");
+
+      expect(hrefOf(remove, "Cancel")).toBe("/?show=unread");
+      const cancelled = await open(hrefOf(remove, "Cancel"));
+      expectCurrentView(cancelled, "Unread books");
+      expect(titles(cancelled)).toEqual(["Emma"]);
+
+      const response = await submit(remove, "Remove").expect(303);
+      expect(response.headers.location).toBe("/?show=unread");
+      expect(await open(response.headers.location!)).toContain(noUnreadBooks);
+    });
+
+    // AC12
+    it("AC12: says there are no books after the last is removed, and adds it again as unread", async () => {
       books.add("Emma", "Jane Austen");
       markAsRead("Emma");
-      const before = await open("/");
-      expect(mark(item(before, "Emma"))).toBe("Read on 28 Dec 2026");
+      const remove = await openPage(await open("/"), "Emma", "Remove");
 
-      await click(before, "Emma", "Mark as unread").expect(303);
+      const response = await submit(remove, "Remove").expect(303);
 
-      expectNoMark(item(await open("/"), "Emma"));
+      const empty = await open(response.headers.location!);
+      expect(empty).toContain(noBooks);
+      expect(await open("/?show=unread")).toContain(noBooks);
+
+      const added = await addFrom(empty, { title: "Emma", author: "Jane Austen" }).expect(303);
+      const page = await open(added.headers.location!);
+      expect(titles(page)).toEqual(["Emma"]);
+      expect(item(page, "Emma")).not.toContain(readMark);
     });
 
-    // AC6: "Mark as read" from an old page keeps the first date
-    it("AC6: keeps the first date when an old page marks the book again", async () => {
-      books.add("Emma", "Jane Austen");
-      const oldPage = await open("/");
-      await click(oldPage, "Emma", "Mark as read").expect(303);
+    // AC14
+    it("AC14: answers 404 for a book removed elsewhere, and leaves the book added since", async () => {
+      threeBooks();
+      const list = await open("/");
+      const edit = await openPage(list, "Dracula", "Edit");
+      const remove = await openPage(list, "Dracula", "Remove");
+      const unreadForm = formOf(item(list, "Dracula"), "Mark as unread");
+      const readAction = actionOf(unreadForm).replace(/\/unread$/, "/read");
+      const gone = idOf("Dracula");
+      const editAddress = hrefOf(item(list, "Dracula"), "Edit");
+      const removeAddress = hrefOf(item(list, "Dracula"), "Remove");
 
-      setDay(2027, 1, 3);
-      await click(oldPage, "Emma", "Mark as read").expect(303);
+      db.prepare("DELETE FROM books WHERE id = ?").run(gone);
+      books.add("Persuasion", "Jane Austen");
+      expect(idOf("Persuasion")).not.toBe(gone);
 
-      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 28 Dec 2026");
+      const responses = [
+        await submit(edit, "Save", { title: "Dracula 2" }),
+        await submit(remove, "Remove"),
+        await submit(item(list, "Dracula"), "Mark as unread"),
+        await request(app).post(readAction).type("form").send({}),
+        await request(app).get(editAddress),
+        await request(app).get(removeAddress),
+      ];
+      for (const response of responses) {
+        expect(response.status).toBe(404);
+        expect(response.text).toBe(notFound);
+      }
+      expectBook("Persuasion", "Jane Austen", "");
+      expect(books.get(idOf("Persuasion")).isRead).toBe(false);
+      expect(titles(await open("/"))).toEqual(["Persuasion", "R.U.R.", "Emma"]);
     });
 
-    // AC8: a book read before the update says only "Read"
-    it('AC8: says only "Read" for a read book without a date', async () => {
-      books.add("Emma", "Jane Austen");
-      books.add("Dracula", "Bram Stoker");
-      markAsRead("Emma");
-      // As the update leaves a book that was read before it.
-      db.exec("UPDATE books SET read_on = NULL");
+    // AC15
+    it("AC15: answers 404 for an id that is not a number", async () => {
+      threeBooks();
+
+      for (const address of ["/books/abc/edit", "/books/abc/remove"]) {
+        for (const response of [
+          await request(app).get(address),
+          await request(app).post(address).type("form").send({ title: "A", author: "B" }),
+        ]) {
+          expect(response.status).toBe(404);
+          expect(response.text).toBe(notFound);
+        }
+      }
+      expect(books.list()).toHaveLength(3);
+    });
+
+    // AC16
+    it("AC16: still shows the list, the count, the add form and the mark buttons", async () => {
+      threeBooks();
 
       const page = await open("/");
+
+      expect(titles(page)).toEqual(["Dracula", "R.U.R.", "Emma"]);
+      expect(page).toContain("3 books");
+      expect(addForm(page).form).toMatch(button("Add"));
+      expect(item(page, "Emma")).toMatch(button("Mark as read"));
+      expect(item(page, "Dracula")).toMatch(button("Mark as unread"));
+      expect(link(item(page, "Emma"), "Edit")).toBeDefined();
+      expect(link(item(page, "Emma"), "Remove")).toBeDefined();
+    });
+  });
+
+  describe("#33: adding several books in a row", () => {
+    // An agent keeps the cookies, as a browser does.
+    type Agent = ReturnType<typeof request.agent>;
+    const dracula = { title: "Dracula", author: "Bram Stoker" };
+
+    function browser(): Agent {
+      return request.agent(app);
+    }
+
+    async function openAs(agent: Agent, path: string): Promise<string> {
+      return (await agent.get(path).expect(200)).text;
+    }
+
+    /** Adds from the form on this page and follows the redirect, as a browser does. */
+    async function addAndFollow(
+      agent: Agent,
+      html: string,
+      fields: { title: string; author?: string },
+    ): Promise<{ location: string; page: string }> {
+      const { form, action } = addForm(html);
+      const response = await agent
+        .post(action)
+        .type("form")
+        .send({ ...hiddenFields(form), ...fields })
+        .expect(303);
+      const location = response.headers.location!;
+      return { location, page: await openAs(agent, location) };
+    }
+
+    /** Submits the button of a book in the list, with the agent, and follows the redirect. */
+    async function clickAs(agent: Agent, html: string, title: string, label: string) {
+      const forms: string[] = item(html, title).match(/<form\b[\s\S]*?<\/form>/g) ?? [];
+      const form = forms.find((candidate) => button(label).test(candidate))!;
+      expect(form, `the button "${label}" at "${title}"`).toBeDefined();
+      const action = /action="([^"]*)"/.exec(form)![1]!.replaceAll("&amp;", "&");
+      const response = await agent.post(action).type("form").send(hiddenFields(form)).expect(303);
+      return openAs(agent, response.headers.location!);
+    }
+
+    function hrefIn(html: string, text: string): string {
+      return /href="([^"]*)"/.exec(link(html, text))![1]!.replaceAll("&amp;", "&");
+    }
+
+    function forms(html: string): string[] {
+      return html.match(/<form\b[\s\S]*?<\/form>/g) ?? [];
+    }
+
+    function inputOf(html: string, name: string): string {
+      const found = new RegExp(`<input\\b[^>]*name="${name}"[^>]*>`).exec(addForm(html).form);
+      expect(found, `the box "${name}"`).not.toBeNull();
+      return found![0];
+    }
+
+    /** The cursor is in "Title" and in no other box. */
+    function expectTitleSelected(html: string): void {
+      expect(inputOf(html, "title")).toContain("autofocus");
+      expect(inputOf(html, "author")).not.toContain("autofocus");
+      expect(inputOf(html, "edition")).not.toContain("autofocus");
+      expect(html.match(/autofocus/g)).toHaveLength(1);
+    }
+
+    function expectNoBoxSelected(html: string): void {
+      expect(html).not.toContain("autofocus");
+    }
+
+    /** Saves "Emma" on "Edit a book" without a change, and follows the redirect. */
+    async function saveEmma(agent: Agent, list: string): Promise<string> {
+      const edit = await openAs(agent, hrefIn(item(list, "Emma"), "Edit"));
+      const form = forms(edit).find((candidate) => button("Save").test(candidate))!;
+      const action = /action="([^"]*)"/.exec(form)![1]!.replaceAll("&amp;", "&");
+      const response = await agent
+        .post(action)
+        .type("form")
+        .send({ ...hiddenFields(form), title: "Emma", author: "Jane Austen", edition: "" })
+        .expect(303);
+      return openAs(agent, response.headers.location!);
+    }
+
+    // AC1: the cursor is in "Title" after adding in "All books"
+    it("AC1: puts the cursor in Title after adding, with the new book on top and an empty form", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+
+      const { page } = await addAndFollow(agent, await openAs(agent, "/"), dracula);
 
       expect(titles(page)).toEqual(["Dracula", "Emma"]);
-      expect(mark(item(page, "Emma"))).toBe("Read");
-      expectNoMark(item(page, "Dracula"));
+      expectCurrentView(page, "All books");
+      expect(page).toMatch(/<input name="title" value=""/);
+      expect(page).toMatch(/<input name="author" value=""/);
+      expectTitleSelected(page);
     });
 
-    // AC12: the page's text doesn't depend on the time zone
-    it("AC12: shows the same date in another time zone", async () => {
-      process.env.TZ = "Europe/Prague";
-      expect(new Date("2026-12-28T12:00:00Z").getTimezoneOffset()).toBe(-60);
-      // 00:30 on 29 December in Prague, still 28 December in UTC and in New York.
-      vi.setSystemTime(new Date("2026-12-29T00:30:00+01:00"));
+    // AC2: the same in "Unread books", which stays the view
+    it("AC2: puts the cursor in Title after adding in the unread view, which stays", async () => {
       books.add("Emma", "Jane Austen");
-      markAsRead("Emma");
-      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 29 Dec 2026");
+      const agent = browser();
 
-      process.env.TZ = "America/New_York";
-      expect(new Date("2026-12-28T12:00:00Z").getTimezoneOffset()).toBe(300);
+      const { location, page } = await addAndFollow(
+        agent,
+        await openAs(agent, "/?show=unread"),
+        dracula,
+      );
 
-      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 29 Dec 2026");
+      expect(location).toBe("/?show=unread");
+      expectCurrentView(page, "Unread books");
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expectTitleSelected(page);
     });
 
-    // AC13: marking in "Unread books" shows no date there
-    it('AC13: shows the date in "All books" only, after marking in "Unread books"', async () => {
+    // AC3: several books in a row, from the page that followed
+    it("AC3: puts the cursor in Title after each of two adds in a row", async () => {
       books.add("Emma", "Jane Austen");
-      books.add("Dracula", "Bram Stoker");
+      const agent = browser();
 
-      const response = await click(await open("/?show=unread"), "Emma", "Mark as read").expect(303);
+      const first = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+      expectTitleSelected(first.page);
+      const second = await addAndFollow(agent, first.page, {
+        title: "Ulysses",
+        author: "James Joyce",
+      });
 
-      expect(response.headers.location).toBe("/?show=unread");
-      const unread = await open("/?show=unread");
+      expectTitleSelected(second.page);
+      expect(titles(second.page)).toEqual(["Ulysses", "Dracula", "Emma"]);
+    });
+
+    // AC4: opening the address selects nothing
+    it.each(["/", "/?show=unread"])("AC4: selects no box when %s is opened", async (path) => {
+      books.add("Emma", "Jane Austen");
+
+      expectNoBoxSelected(await openAs(browser(), path));
+    });
+
+    // AC5: reloading right after adding
+    it("AC5: selects no box when the page is reloaded after adding, and adds nothing again", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+      const { location, page } = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+      expectTitleSelected(page);
+
+      const reloaded = await openAs(agent, location);
+
+      expectNoBoxSelected(reloaded);
+      expect(titles(reloaded)).toEqual(["Dracula", "Emma"]);
+      expect(books.list()).toHaveLength(2);
+    });
+
+    // AC6: another action after adding
+    it("AC6: selects no box after marking a book, after the other view and after saving a book", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+      const { page } = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+      expectTitleSelected(page);
+
+      const marked = await clickAs(agent, page, "Emma", "Mark as read");
+      expectNoBoxSelected(marked);
+
+      const unread = await openAs(agent, hrefIn(marked, "Unread books"));
       expectCurrentView(unread, "Unread books");
-      expect(titles(unread)).toEqual(["Dracula"]);
-      expectNoMark(item(unread, "Dracula"));
-      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 28 Dec 2026");
+      expectNoBoxSelected(unread);
+
+      const saved = await saveEmma(agent, await openAs(agent, "/"));
+      expectNoBoxSelected(saved);
     });
 
-    // AC15: a book that doesn't exist
-    it("AC15: gives no book a date when the book doesn't exist", async () => {
+    // AC6 (b), (c): the action comes right after the add, without a reload in between
+    it("AC6: selects no box on the page after a mark that comes after an add", async () => {
       books.add("Emma", "Jane Austen");
+      const agent = browser();
+      await addAndFollow(agent, await openAs(agent, "/"), dracula);
 
-      const response = await request(app).post(`/books/${books.list()[0]!.id + 1}/read`);
+      const marked = await clickAs(agent, await openAs(agent, "/"), "Emma", "Mark as read");
 
-      expect(response.status).toBe(404);
-      expect(response.text).toContain("Book not found.");
-      expectNoMark(item(await open("/"), "Emma"));
+      expectNoBoxSelected(marked);
     });
 
-    // AC16: "Mark as unread" from an old page for an unread book
-    it("AC16: accepts marking an unread book as unread, and shows no date", async () => {
+    // AC7: the actions without an add before
+    it("AC7: selects no box after marking, cancelling an edit and removing, without an add before", async () => {
       books.add("Emma", "Jane Austen");
+      const agent = browser();
 
-      await request(app).post(pathOf("Emma", "unread")).expect(303);
+      const marked = await clickAs(agent, await openAs(agent, "/"), "Emma", "Mark as read");
+      expectNoBoxSelected(marked);
 
-      expectNoMark(item(await open("/"), "Emma"));
+      const edit = await openAs(agent, hrefIn(item(marked, "Emma"), "Edit"));
+      expectNoBoxSelected(await openAs(agent, hrefIn(edit, "Cancel")));
+
+      const remove = await openAs(agent, hrefIn(item(marked, "Emma"), "Remove"));
+      const form = forms(remove).find((candidate) => button("Remove").test(candidate))!;
+      const response = await agent
+        .post(/action="([^"]*)"/.exec(form)![1]!.replaceAll("&amp;", "&"))
+        .type("form")
+        .send(hiddenFields(form))
+        .expect(303);
+      const emptied = await openAs(agent, response.headers.location!);
+      expect(emptied).toContain(noBooks);
+      expectNoBoxSelected(emptied);
     });
 
-    // Edge case: a page left open over midnight
-    it("takes the day of the click, not the day the page was opened", async () => {
+    // AC8: a failed add, then a successful one
+    it("AC8: selects no box after a refused add and keeps the title, then selects Title after a good one", async () => {
+      const agent = browser();
+      const start = await openAs(agent, "/");
+      const { form, action } = addForm(start);
+
+      const refused = await agent
+        .post(action)
+        .type("form")
+        .send({ ...hiddenFields(form), title: "Ulysses", author: "" })
+        .expect(400);
+
+      expect(refused.text).toContain("Please enter an author.");
+      expect(refused.text).toMatch(/<input name="title" value="Ulysses"/);
+      expectNoBoxSelected(refused.text);
+
+      const { page } = await addAndFollow(agent, refused.text, {
+        title: "Ulysses",
+        author: "James Joyce",
+      });
+      expectTitleSelected(page);
+    });
+
+    // AC9: a book that is already on the list
+    it("AC9: selects no box when the book is already on the list", async () => {
       books.add("Emma", "Jane Austen");
-      vi.setSystemTime(new Date(2026, 11, 28, 23, 59));
-      const openedPage = await open("/");
+      const agent = browser();
+      const { form, action } = addForm(await openAs(agent, "/"));
 
-      vi.setSystemTime(new Date(2026, 11, 29, 0, 1));
-      await click(openedPage, "Emma", "Mark as read").expect(303);
+      const refused = await agent
+        .post(action)
+        .type("form")
+        .send({ ...hiddenFields(form), title: "Emma", author: "Jane Austen" })
+        .expect(400);
 
-      expect(mark(item(await open("/"), "Emma"))).toBe("Read on 29 Dec 2026");
+      expect(refused.text).toContain("already on your list");
+      expectNoBoxSelected(refused.text);
     });
+
+    // AC10: the first book on an empty list
+    it("AC10: puts the cursor in Title after the first book on an empty list", async () => {
+      const agent = browser();
+      const start = await openAs(agent, "/");
+      expect(start).toContain(noBooks);
+
+      const { page } = await addAndFollow(agent, start, {
+        title: "Emma",
+        author: "Jane Austen",
+      });
+
+      expect(titles(page)).toEqual(["Emma"]);
+      expectTitleSelected(page);
+    });
+
+    // AC11: the address stays, and the other pages select nothing
+    it("AC11: redirects to / after adding, and selects no box on Edit and Remove afterwards", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+      const { location, page } = await addAndFollow(agent, await openAs(agent, "/"), dracula);
+      expect(location).toBe("/");
+      expectTitleSelected(page);
+
+      const edit = await openAs(agent, hrefIn(item(page, "Dracula"), "Edit"));
+      expect(edit).toContain("Edit a book");
+      expectNoBoxSelected(edit);
+
+      const remove = await openAs(agent, hrefIn(item(page, "Dracula"), "Remove"));
+      expect(remove).toContain("Remove this book?");
+      expectNoBoxSelected(remove);
+    });
+
+    // Edge case: the cursor goes to the browser that added, not to every visitor
+    it("selects no box for another browser that opens the list after an add", async () => {
+      const adder = browser();
+      await addAndFollow(adder, await openAs(adder, "/"), dracula);
+
+      expectNoBoxSelected(await openAs(browser(), "/"));
+    });
+
+    // Edge case: a page left open during the update has a form without "show"
+    it("puts the cursor in Title after an add from a form without the view", async () => {
+      books.add("Emma", "Jane Austen");
+      const agent = browser();
+
+      const response = await agent.post("/books").type("form").send(dracula).expect(303);
+
+      const page = await openAs(agent, response.headers.location!);
+      expect(titles(page)).toEqual(["Dracula", "Emma"]);
+      expectTitleSelected(page);
+    });
+  });
+});
+
+describe("#28: the title in the browser tab", () => {
+  let books: BookService;
+  let app: ReturnType<typeof createApp>;
+
+  beforeEach(() => {
+    books = new BookService(openDatabase(":memory:"));
+    app = createApp(books);
+    books.add("Emma", "Jane Austen");
+  });
+
+  function tabTitle(html: string): string | undefined {
+    return /<title>([\s\S]*?)<\/title>/.exec(html)?.[1];
+  }
+
+  const id = () => books.list()[0]!.id;
+
+  it("says only the name of the app on the list", async () => {
+    for (const path of ["/", "/?show=unread"]) {
+      expect(tabTitle((await request(app).get(path).expect(200)).text)).toBe("Reading list");
+    }
+  });
+
+  it("names the page for correcting a book, also after an error", async () => {
+    const page = await request(app).get(`/books/${id()}/edit`).expect(200);
+    expect(tabTitle(page.text)).toBe("Edit a book - Reading list");
+
+    const refused = await request(app)
+      .post(`/books/${id()}/edit`)
+      .type("form")
+      .send({ title: "", author: "Jane Austen" })
+      .expect(400);
+    expect(tabTitle(refused.text)).toBe("Edit a book - Reading list");
+  });
+
+  it("names the page for removing a book", async () => {
+    const page = await request(app).get(`/books/${id()}/remove`).expect(200);
+    expect(tabTitle(page.text)).toBe("Remove this book? - Reading list");
   });
 });
