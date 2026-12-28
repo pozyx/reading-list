@@ -32,7 +32,7 @@ jobs:
       # A fixed release: the plugin runs here with this job's tokens, so a newer one comes in only when someone changes this line.
       # Outside the working folder, where a PR's own files can't take its place.
       - name: Get the sdlc plugin
-        run: git clone --quiet --depth 1 --branch 'v0.13.0' 'https://github.com/pozyx/ai-sdlc-plugin.git' "$RUNNER_TEMP/sdlc-plugin"
+        run: git clone --quiet --depth 1 --branch 'v0.15.0' 'https://github.com/pozyx/ai-sdlc-plugin.git' "$RUNNER_TEMP/sdlc-plugin"
 
       - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
