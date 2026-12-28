@@ -41,7 +41,7 @@ Shaped by [#3](work/3-read-books/spec.md).
 
 ## Adding a book
 
-Shaped by [#5](work/5-reload-error/spec.md).
+Shaped by [#5](work/5-reload-error/spec.md) and [#11](https://github.com/pozyx/reading-list/issues/11).
 
 - **Fields:** title and author, both required. Spaces around them are removed.
 - **After adding:** the page loads again in the same view, with the new book on top and an empty form.
@@ -50,7 +50,10 @@ Shaped by [#5](work/5-reload-error/spec.md).
 - **After an error:** nothing is saved, the form keeps what was typed, and the view stays the same.
 - **Opening the address again after an error** (from the address bar): the list in the same view, without the message and
   with an empty form. Nothing is added or changed.
-- **Duplicates:** the same book can be added more than once.
+- **Already on the list:** a book with the same title and author as one on the list, read or unread, is refused with "This
+  book is already on your list." Capital letters and extra spaces between words make no difference, nor does the way
+  an accented letter is stored (as one character, or as a letter plus an accent). Any other difference, such as a missing
+  accent, makes it another book. Duplicates from before this rule stay on the list.
 - **HTML in a title or author:** shown as plain text.
 
 ## Data

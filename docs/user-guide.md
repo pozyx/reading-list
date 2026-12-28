@@ -14,6 +14,9 @@ are in [features.md](features.md).) How to install and start it is in the [READM
 The book appears at the top of the list. If something is missing, the page says "Please enter a title." or "Please enter
 an author." What you typed stays in the form, so fill in the rest and click **Add** again.
 
+If the page says "This book is already on your list.", a book with the same title and author is there already. Can't see
+it in **Unread books**? Then you have marked it as read: look in **All books**.
+
 ## See your books
 
 Your books are listed below the form, the newest first. Before you add one, the page says "No books yet. Add the first
