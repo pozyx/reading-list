@@ -65,3 +65,4 @@ Shaped by [#5](work/5-reload-error/spec.md) and [#11](work/11-duplicate-books/sp
 - **Storage:** books are kept in one database file and are still there after a restart.
 - **Updates:** at its start, the app brings an older database up to date by itself. Books from before the read mark existed
   are unread. Books from before the edition existed have none; duplicates among them stay on the list.
+  The dates on which books were read, which only version 0.4.0 kept, are deleted; those books stay read.
