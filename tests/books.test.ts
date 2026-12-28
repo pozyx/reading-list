@@ -124,6 +124,22 @@ describe("BookService", () => {
       expectRefused("émile", "KAREL ČAPEK");
     });
 
+    it.each([
+      ["typed", "War  and Peace", "Leo   Tolstoy"],
+      ["on the list", "War and Peace", "Leo Tolstoy"],
+    ])("ignores extra spaces between words when they are %s", (_where, title, author) => {
+      books.add("War and  Peace", "Leo  Tolstoy");
+
+      expectRefused(title, author);
+    });
+
+    it.each(["NFC", "NFD"])("ignores how accented letters are stored (%s on the list)", (form) => {
+      const other = form === "NFC" ? "NFD" : "NFC";
+      books.add("Émile".normalize(form), "Karel Čapek".normalize(form));
+
+      expectRefused("Émile".normalize(other), "Karel Čapek".normalize(other));
+    });
+
     it("refuses it when the book is marked as read", () => {
       books.add("Emma", "Jane Austen");
       books.setRead(idOf("Emma"), true);
