@@ -1,5 +1,9 @@
 # Reading list
 
+> [!NOTE]
+> **This is a test project, not a real product.** It was made only to try out the [AI SDLC plugin](https://github.com/pozyx/ai-sdlc-plugin) for Claude Code: its normal way of working, and all its special cases. Claude wrote the code.
+> The app is small and simple on purpose, nobody uses it, and it isn't developed further.
+
 A small web app for the books you want to read. You add a book with its title and author, and the newest one is on top.
 
 ## Run it
